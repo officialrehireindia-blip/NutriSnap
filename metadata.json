@@ -1,0 +1,12 @@
+{
+  "name": "NutriSnap",
+  "description": "AI-powered mobile fitness app for tracking calories and macros via food scans.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "AI Food Scanning",
+    "Macro Tracking",
+    "Personalized Coaching"
+  ]
+}

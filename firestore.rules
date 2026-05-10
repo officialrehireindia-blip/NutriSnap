@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidUser(data) {
+      return data.uid == request.auth.uid
+        && data.name is string && data.name.size() <= 100
+        && data.email == request.auth.token.email
+        && (data.gender == 'male' || data.gender == 'female' || !('gender' in data))
+        && (data.age is number || !('age' in data))
+        && (data.weight is number || !('weight' in data))
+        && (data.height is number || !('height' in data))
+        && (data.streak is number)
+        && (data.targetCalories is number || !('targetCalories' in data));
+    }
+
+    function isValidMeal(data) {
+      return data.userId == request.auth.uid
+        && data.foodName is string && data.foodName.size() <= 200
+        && data.calories is number
+        && data.mealType in ['breakfast', 'lunch', 'dinner', 'snack'];
+    }
+
+    // --- User Profiles ---
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) 
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && isValidUser(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'gender', 'age', 'weight', 'height', 'goal', 
+            'activityLevel', 'targetCalories', 'targetProtein', 
+            'targetCarbs', 'targetFats', 'streak'
+          ]);
+    }
+
+    // --- Meal Logs ---
+    match /mealLogs/{mealId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() 
+        && isValidMeal(incoming())
+        && incoming().timestamp == request.time;
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow update: if isSignedIn() && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().timestamp == existing().timestamp
+        && isValidMeal(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['foodName', 'calories', 'protein', 'carbs', 'fats', 'mealType', 'healthScore']);
+    }
+
+    // --- Weight History ---
+    match /weightHistory/{logId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() 
+        && incoming().userId == request.auth.uid
+        && incoming().weight is number
+        && incoming().timestamp == request.time;
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+  }
+}
