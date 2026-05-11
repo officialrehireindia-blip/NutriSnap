@@ -17,19 +17,33 @@ service cloud.firestore {
       return data.uid == request.auth.uid
         && data.name is string && data.name.size() <= 100
         && data.email == request.auth.token.email
-        && (data.gender == 'male' || data.gender == 'female' || !('gender' in data))
-        && (data.age is number || !('age' in data))
-        && (data.weight is number || !('weight' in data))
-        && (data.height is number || !('height' in data))
-        && (data.streak is number)
-        && (data.targetCalories is number || !('targetCalories' in data));
+        && (data.get('username', '') is string && data.get('username', '').size() <= 50)
+        && (data.get('avatar', '') is string && data.get('avatar', '').size() <= 2000)
+        && (data.get('gender', '') in ['male', 'female', 'other', ''])
+        && (data.get('age', 0) is number)
+        && (data.get('weight', 0) is number)
+        && (data.get('height', 0) is number)
+        && (data.get('targetWeight', 0) is number)
+        && (data.get('timelineWeeks', 0) is number)
+        && (data.get('goal', '') is string)
+        && (data.get('dietaryPreference', '') is string)
+        && (data.get('allergies', []) is list)
+        && (data.get('mealPreference', '') is string)
+        && (data.get('activityLevel', '') is string)
+        && (data.get('language', '') is string)
+        && (data.get('targetCalories', 0) is number)
+        && (data.get('targetProtein', 0) is number)
+        && (data.get('targetCarbs', 0) is number)
+        && (data.get('targetFats', 0) is number)
+        && (data.get('streak', 0) is number)
+        && (data.get('onboardingComplete', false) is bool);
     }
 
     function isValidMeal(data) {
       return data.userId == request.auth.uid
         && data.foodName is string && data.foodName.size() <= 200
         && data.calories is number
-        && data.mealType in ['breakfast', 'lunch', 'dinner', 'snack'];
+        && (data.get('mealType', 'snack') in ['breakfast', 'lunch', 'dinner', 'snack']);
     }
 
     // --- User Profiles ---
@@ -44,9 +58,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && isValidUser(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'gender', 'age', 'weight', 'height', 'goal', 
-            'activityLevel', 'targetCalories', 'targetProtein', 
-            'targetCarbs', 'targetFats', 'streak'
+            'name', 'username', 'avatar', 'gender', 'age', 'weight', 'height', 
+            'targetWeight', 'timelineWeeks', 'goal', 'dietaryPreference', 
+            'allergies', 'mealPreference', 'activityLevel', 'language', 
+            'targetCalories', 'targetProtein', 'targetCarbs', 'targetFats', 
+            'streak', 'onboardingComplete'
           ]);
     }
 
@@ -62,7 +78,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().timestamp == existing().timestamp
         && isValidMeal(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['foodName', 'calories', 'protein', 'carbs', 'fats', 'mealType', 'healthScore']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['foodName', 'calories', 'protein', 'carbs', 'fats', 'mealType', 'healthScore', 'imageUrl']);
     }
 
     // --- Weight History ---
@@ -73,6 +89,41 @@ service cloud.firestore {
         && incoming().weight is number
         && incoming().timestamp == request.time;
       allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // --- Groups ---
+    match /groups/{groupId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() 
+        && incoming().creatorId == request.auth.uid
+        && incoming().name is string && incoming().name.size() <= 100
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && (
+          // Creator update
+          (existing().creatorId == request.auth.uid && incoming().creatorId == existing().creatorId) ||
+          // Member count update
+          (incoming().diff(existing()).affectedKeys().hasOnly(['memberCount']))
+        );
+    }
+
+    // --- Group Members ---
+    match /groupMembers/{memberId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid;
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // --- Posts ---
+    match /posts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() 
+        && incoming().userId == request.auth.uid
+        && incoming().content is string && incoming().content.size() <= 2000
+        && incoming().createdAt == request.time;
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['likes']);
     }
   }
 }

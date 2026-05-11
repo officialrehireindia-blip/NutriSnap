@@ -51,21 +51,25 @@ export const analyzeFoodImage = async (base64Image: string) => {
 export const getCoachAdvice = async (mealHistory: any[], profile: any, todayTotals: any) => {
   try {
     const prompt = `
-      You are "SnapCoach," an elite AI Nutritionist. 
+      You are "NutriSnap Coach," an elite AI Nutritionist. 
       Analyze this user's data and provide a personalized, data-driven coaching response in JSON.
       
       User Metrics:
+      - Name/Handle: ${profile.name} (@${profile.username})
       - Age: ${profile.age}
       - Weight: ${profile.weight}kg (Goal: ${profile.targetWeight || 'N/A'}kg)
       - Height: ${profile.height}cm
       - Activity: ${profile.activityLevel}
+      - Language: ${profile.language || 'English'}
+      - Allergies/Sensitivities: ${profile.allergies?.join(', ') || 'None'}
+      - Meal Priority: ${profile.mealPreference || 'Balanced Diet'}
       - Daily Target: ${profile.targetCalories}kcal (P:${profile.targetProtein}g, C:${profile.targetCarbs}g, F:${profile.targetFats}g)
       
       Today's Progress:
       - Consumed: ${todayTotals.calories}kcal (P:${todayTotals.protein}g, C:${todayTotals.carbs}g, F:${todayTotals.fats}g)
       
       Goal: ${profile.goal}
-      Dietary Preference: ${profile.dietaryPreference || 'Non-Veg'}
+      Dietary orientation: ${profile.dietaryPreference || 'Non-Veg'}
 
       Historical Context (Analyze for patterns/consistency):
       ${JSON.stringify(mealHistory.slice(0, 7))}
@@ -73,7 +77,8 @@ export const getCoachAdvice = async (mealHistory: any[], profile: any, todayTota
       Requirements:
       - insight: A data-driven observation about their today vs target (max 15 words).
       - motivation: Motivational hype based on their streak and consistency (max 15 words).
-      - recommendation: A specific food/habit change aligned with their ${profile.dietaryPreference} preference (e.g. "Add more Greek yogurt/Soya chunks for protein").
+      - recommendation: A specific food/habit change aligned with their ${profile.dietaryPreference} orientation and ${profile.mealPreference} priority. ENSURE suggestions avoid user allergies (${profile.allergies?.join(', ') || 'None'}).
+      - language: Use a style that fits ${profile.language || 'English'}. If Hindi or Hinglish, the response values (insight, motivation, recommendation) should be in that language.
       - warning: If over/under targets significantly, flag it.
       - style: Sharp, encouraging, Gen Z friendly but professional.
 

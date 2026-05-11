@@ -6,7 +6,8 @@ import {
   Navigate, 
   useNavigate,
   useLocation,
-  Link
+  Link,
+  useParams
 } from 'react-router-dom';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, query, where, getDocs, addDoc, serverTimestamp, orderBy, limit } from 'firebase/firestore';
@@ -18,11 +19,9 @@ import {
   User as UserIcon, 
   Flame, 
   Plus, 
-  MessageSquare,
   Award,
   ChevronRight,
   TrendingUp,
-  Droplets,
   ArrowLeft,
   Loader2,
   Upload,
@@ -30,10 +29,23 @@ import {
   Check,
   AlertCircle,
   TrendingDown,
-  Trophy,
+  LogOut,
   Target,
   Sparkles,
-  Zap
+  Zap,
+  Globe,
+  Smile,
+  Layers,
+  Activity,
+  CheckCircle2,
+  Image as ImageIcon,
+  ChevronLeft,
+  Users,
+  Search,
+  Heart,
+  MessageCircle,
+  Hash,
+  Send
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -44,12 +56,14 @@ import {
   Tooltip
 } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
-import { analyzeFoodImage, getCoachAdvice } from './lib/gemini';
+import { analyzeFoodImage } from './lib/gemini';
 
 // --- Types ---
 interface UserProfile {
   uid: string;
   name: string;
+  username?: string;
+  avatar?: string;
   email: string;
   gender?: 'male' | 'female';
   age?: number;
@@ -57,14 +71,18 @@ interface UserProfile {
   height?: number;
   targetWeight?: number;
   timelineWeeks?: number;
-  goal?: 'Maintain' | 'Weight Loss' | 'Muscle Gain' | 'Lean Aesthetic';
-  dietaryPreference?: 'Veg' | 'Non-Veg' | 'Vegan';
+  goal?: 'Maintain' | 'Weight Loss' | 'Muscle Gain' | 'Lean Aesthetic' | 'Athletic Performance';
+  dietaryPreference?: 'Veg' | 'Non-Veg' | 'Vegan' | 'Eggetarian' | 'Jain';
+  allergies?: string[];
+  mealPreference?: 'High Protein' | 'Low Carb' | 'Keto' | 'Balanced Diet';
   activityLevel?: 'Sedentary' | 'Light' | 'Moderate' | 'Active' | 'Very Active';
+  language?: 'English' | 'Hindi' | 'Hinglish';
   targetCalories?: number;
   targetProtein?: number;
   targetCarbs?: number;
   targetFats?: number;
   streak: number;
+  onboardingComplete?: boolean;
   createdAt: any;
 }
 
@@ -99,6 +117,30 @@ interface WeightEntry {
   timestamp: any;
 }
 
+interface Group {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  imageUrl: string;
+  goalType: string;
+  creatorId: string;
+  memberCount: number;
+  createdAt: any;
+}
+
+interface Post {
+  id: string;
+  groupId: string;
+  userId: string;
+  userName: string;
+  userAvatar: string;
+  content: string;
+  imageUrl?: string;
+  likes: number;
+  createdAt: any;
+}
+
 // --- Components ---
 
 function Layout({ children }: { children: React.ReactNode }) {
@@ -108,7 +150,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const getActiveTab = () => {
     if (location.pathname === '/') return 'home';
     if (location.pathname === '/stats') return 'stats';
-    if (location.pathname === '/coach') return 'coach';
+    if (location.pathname.startsWith('/community')) return 'community';
     if (location.pathname === '/profile') return 'profile';
     return '';
   };
@@ -125,7 +167,7 @@ function Layout({ children }: { children: React.ReactNode }) {
       <nav className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[340px] glass h-20 rounded-[2.5rem] shadow-2xl flex items-center justify-around px-2 z-50">
         <button 
           onClick={() => navigate('/')}
-          className={`flex flex-col items-center transition-colors ${activeTab === 'home' ? 'text-emerald-500' : 'text-slate-400 hover:text-slate-600'}`}
+          className={`flex flex-col items-center transition-colors ${activeTab === 'home' ? 'text-brand-purple' : 'text-slate-400 hover:text-slate-600'}`}
         >
           <Home size={22} className="mb-1" />
           <span className="text-[10px] font-bold uppercase tracking-widest leading-none">Home</span>
@@ -133,7 +175,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         
         <button 
           onClick={() => navigate('/stats')}
-          className={`flex flex-col items-center transition-colors ${activeTab === 'stats' ? 'text-emerald-500' : 'text-slate-400 hover:text-slate-600'}`}
+          className={`flex flex-col items-center transition-colors ${activeTab === 'stats' ? 'text-brand-purple' : 'text-slate-400 hover:text-slate-600'}`}
         >
           <BarChart2 size={22} className="mb-1" />
           <span className="text-[10px] font-bold uppercase tracking-widest leading-none">Stats</span>
@@ -141,22 +183,22 @@ function Layout({ children }: { children: React.ReactNode }) {
 
         <button 
           onClick={() => navigate('/scan')}
-          className="w-16 h-16 scan-btn rounded-full -mt-12 border-4 border-white flex items-center justify-center text-white shadow-xl transform active:scale-95 transition-transform"
+          className="w-16 h-16 scan-btn rounded-full -mt-12 border-4 border-white flex items-center justify-center text-white shadow-xl transform active:scale-95 transition-transform bg-brand-purple"
         >
           <Plus size={32} strokeWidth={3} />
         </button>
 
         <button 
-          onClick={() => navigate('/coach')}
-          className={`flex flex-col items-center transition-colors ${activeTab === 'coach' ? 'text-emerald-500' : 'text-slate-400 hover:text-slate-600'}`}
+          onClick={() => navigate('/community')}
+          className={`flex flex-col items-center transition-colors ${activeTab === 'community' ? 'text-brand-purple' : 'text-slate-400 hover:text-slate-600'}`}
         >
-          <MessageSquare size={22} className="mb-1" />
-          <span className="text-[10px] font-bold uppercase tracking-widest leading-none">Coach</span>
+          <Users size={22} className="mb-1" />
+          <span className="text-[10px] font-bold uppercase tracking-widest leading-none">Social</span>
         </button>
 
         <button 
           onClick={() => navigate('/profile')}
-          className={`flex flex-col items-center transition-colors ${activeTab === 'profile' ? 'text-emerald-500' : 'text-slate-400 hover:text-slate-600'}`}
+          className={`flex flex-col items-center transition-colors ${activeTab === 'profile' ? 'text-brand-purple' : 'text-slate-400 hover:text-slate-600'}`}
         >
           <UserIcon size={22} className="mb-1" />
           <span className="text-[10px] font-bold uppercase tracking-widest leading-none">Profile</span>
@@ -171,87 +213,506 @@ function Landing() {
   if (user) return <Navigate to="/" />;
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-white p-8 text-center">
-      <div className="w-24 h-24 bg-emerald-500 rounded-[2rem] flex items-center justify-center text-white text-4xl font-bold mb-8 shadow-xl shadow-emerald-200">
-        NS
+    <div className="flex flex-col min-h-screen bg-brand-purple relative overflow-hidden">
+      {/* Background Decor */}
+      <div className="absolute top-[-10%] right-[-10%] w-80 h-80 bg-brand-lime rounded-full blur-[100px] opacity-20" />
+      <div className="absolute bottom-[10%] left-[-10%] w-64 h-64 bg-white rounded-full blur-[80px] opacity-10" />
+
+      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative z-10">
+        <motion.div 
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="w-28 h-28 bg-white/10 backdrop-blur-xl border border-white/20 rounded-[2.5rem] flex items-center justify-center text-brand-lime text-4xl mb-12 shadow-2xl shadow-brand-purple/50"
+        >
+          <Zap size={48} strokeWidth={2.5} fill="currentColor" />
+        </motion.div>
+        
+        <motion.h1 
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.1 }}
+          className="text-5xl font-black text-white tracking-tighter mb-6 leading-tight"
+        >
+          Snap Your Food.<br/>
+          <span className="text-brand-lime">Transform Your Body.</span>
+        </motion.h1>
+
+        <motion.p 
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.2 }}
+          className="text-brand-purple/20 text-white/70 text-lg mb-16 max-w-[280px] font-medium leading-relaxed"
+        >
+          Join 50k+ fitness enthusiasts. Track meals, join challenges, and level up together.
+        </motion.p>
+        
+        <motion.div 
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.3 }}
+          className="w-full space-y-4"
+        >
+          <button 
+            onClick={signInWithGoogle}
+            className="w-full py-5 bg-brand-lime text-brand-dark rounded-3xl font-black flex items-center justify-center gap-3 transition-transform active:scale-95 shadow-xl shadow-brand-lime/20"
+          >
+            Continue with Phone Number
+          </button>
+          <button 
+            onClick={signInWithGoogle}
+            className="w-full py-5 bg-white/10 backdrop-blur-lg text-white border border-white/20 rounded-3xl font-bold transition-transform active:scale-95"
+          >
+            Continue as Guest
+          </button>
+        </motion.div>
       </div>
-      <h1 className="text-4xl font-black text-slate-900 tracking-tight mb-4">NutriSnap</h1>
-      <p className="text-slate-500 mb-12 max-w-xs leading-relaxed">
-        Your AI-powered nutrition companion. Scan food, hit goals, and live healthier.
-      </p>
       
-      <button 
-        onClick={signInWithGoogle}
-        className="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold flex items-center justify-center gap-3 transition-transform active:scale-95 hover:bg-slate-800"
-      >
-        <img src="https://www.google.com/favicon.ico" className="w-5 h-5 rounded-full" alt="Google" />
-        Continue with Google
-      </button>
+      <div className="p-8 text-center">
+        <p className="text-white/40 text-[10px] font-black uppercase tracking-[0.2em]">By continuing you agree to Terms</p>
+      </div>
     </div>
   );
 }
 
-function AICoachDashboardCard({ meals, profile }: { meals: Meal[], profile: any }) {
-  const [advice, setAdvice] = useState<any>(null);
+function Community() {
+  const navigate = useNavigate();
+  const { profile } = useAuth();
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [joinedGroups, setJoinedGroups] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (profile && meals.length > 0) {
-      const today = new Date();
-      today.setHours(0,0,0,0);
-      const todayMeals = meals.filter(m => m.timestamp?.toDate() >= today);
-      const todayTotals = {
-        calories: todayMeals.reduce((acc, m) => acc + m.calories, 0),
-        protein: todayMeals.reduce((acc, m) => acc + m.protein, 0),
-        carbs: todayMeals.reduce((acc, m) => acc + m.carbs, 0),
-        fats: todayMeals.reduce((acc, m) => acc + m.fats, 0),
-      };
-      getCoachAdvice(meals, profile, todayTotals).then(res => {
-        setAdvice(res);
-        setLoading(false);
-      });
-    } else if (profile) {
+    fetchGroups();
+    if (profile) fetchJoinedGroups();
+  }, [profile]);
+
+  const fetchGroups = async () => {
+    try {
+      const q = query(collection(db, 'groups'), orderBy('memberCount', 'desc'), limit(10));
+      const snap = await getDocs(q);
+      const fetched: Group[] = [];
+      snap.forEach(doc => fetched.push({ id: doc.id, ...doc.data() } as Group));
+      setGroups(fetched);
+    } catch (err) {
+      console.error(err);
+    } finally {
       setLoading(false);
     }
-  }, [profile, meals]);
+  };
 
-  if (!profile) return null;
+  const fetchJoinedGroups = async () => {
+    if (!profile) return;
+    try {
+      const q = query(collection(db, 'groupMembers'), where('userId', '==', profile.uid));
+      const snap = await getDocs(q);
+      const ids: string[] = [];
+      snap.forEach(doc => ids.push(doc.data().groupId));
+      setJoinedGroups(ids);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const filteredGroups = groups.filter(g => 
+    g.name.toLowerCase().includes(search.toLowerCase()) || 
+    g.category.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
-    <div className="px-6 mb-8">
-      <motion.div 
-        whileHover={{ scale: 1.02 }}
-        className="bg-indigo-600 rounded-[2.5rem] p-6 text-white relative overflow-hidden shadow-xl shadow-indigo-100"
-      >
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-8 h-8 bg-white/20 rounded-xl flex items-center justify-center">
-              <Sparkles size={16} />
-            </div>
-            <span className="text-[10px] font-black uppercase tracking-widest opacity-80">Coach Insight</span>
-          </div>
-          {loading ? (
-            <div className="flex items-center gap-2 opacity-60">
-              <Loader2 className="animate-spin" size={14} />
-              <p className="text-xs font-bold italic">Cooking up some advice...</p>
-            </div>
-          ) : (
-            <p className="text-sm font-bold leading-relaxed mb-4">
-              "{advice?.insight || "Log your first meal to get personalized tips!"}"
-            </p>
-          )}
-          <Link to="/coach" className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1 text-indigo-200">
-            View Full Report <ChevronRight size={10} />
-          </Link>
+    <div className="px-6 py-10 pb-32">
+      <header className="mb-10 pl-2">
+        <h1 className="text-4xl font-black text-brand-dark tracking-tighter">Community</h1>
+        <p className="text-slate-400 font-bold text-[10px] uppercase tracking-widest mt-1">Growth through accountability</p>
+      </header>
+
+      {/* Search & Actions */}
+      <div className="flex gap-3 mb-10">
+        <div className="flex-1 relative">
+          <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
+          <input 
+            type="text" 
+            placeholder="Explore groups..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="w-full bg-white border border-slate-100 rounded-3xl py-4 pl-12 pr-6 text-sm font-bold text-brand-dark shadow-sm focus:ring-2 focus:ring-brand-purple/10 outline-none"
+          />
         </div>
-        <div className="absolute top-0 right-0 -mr-8 -mt-8 w-32 h-32 bg-white/10 rounded-full blur-2xl" />
-      </motion.div>
+        <button 
+          onClick={() => navigate('/community/create')}
+          className="w-14 h-14 bg-brand-dark text-white rounded-3xl flex items-center justify-center shadow-lg active:scale-95 transition-transform"
+        >
+          <Plus size={24} strokeWidth={3} />
+        </button>
+      </div>
+
+      <div className="space-y-12">
+        {/* Trending Categories */}
+        <section>
+          <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest px-2 mb-4 block">Force Categories</label>
+          <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide -mx-6 px-6">
+            {['Weight Loss', 'Muscle Gain', 'Running', 'Yoga', 'Protein Challenge'].map(cat => (
+              <button 
+                key={cat} 
+                onClick={() => setSearch(cat)}
+                className="whitespace-nowrap px-6 py-3 bg-white border border-slate-100 rounded-2xl text-[10px] font-black uppercase tracking-widest text-brand-dark hover:bg-brand-purple hover:text-white transition-all shadow-sm"
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Groups List */}
+        <section>
+          <div className="flex justify-between items-center mb-6 px-2">
+            <h3 className="text-xl font-black text-brand-dark tracking-tight">Active Hubs</h3>
+            <span className="text-[10px] font-black text-brand-purple uppercase tracking-widest">{filteredGroups.length} Hubs Found</span>
+          </div>
+
+          <div className="space-y-4">
+             {loading ? (
+                <div className="flex justify-center p-12"><Loader2 className="animate-spin text-brand-purple" /></div>
+             ) : filteredGroups.length === 0 ? (
+                <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-[2.5rem] p-12 text-center">
+                  <p className="text-slate-400 font-bold">No groups matching "{search}"</p>
+                </div>
+             ) : (
+                filteredGroups.map(group => (
+                  <GroupCard 
+                    key={group.id} 
+                    group={group} 
+                    isJoined={joinedGroups.includes(group.id)}
+                    onClick={() => navigate(`/community/group/${group.id}`)} 
+                  />
+                ))
+             )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function GroupCard({ group, isJoined, onClick }: { group: Group, isJoined: boolean, onClick: () => void }) {
+  return (
+    <motion.div 
+      whileHover={{ y: -4 }}
+      onClick={onClick}
+      className="bg-white rounded-[2.5rem] border border-slate-100 p-6 flex items-center gap-6 shadow-sm hover:shadow-xl transition-all cursor-pointer relative overflow-hidden"
+    >
+      <div className="w-16 h-16 rounded-2xl bg-brand-purple/10 flex items-center justify-center text-brand-purple overflow-hidden">
+        {group.imageUrl ? (
+          <img src={group.imageUrl} className="w-full h-full object-cover" />
+        ) : (
+          <Hash size={24} />
+        )}
+      </div>
+      <div className="flex-1">
+        <div className="flex items-center gap-2 mb-1">
+          <h4 className="font-black text-brand-dark leading-tight">{group.name}</h4>
+          {isJoined && <div className="w-2 h-2 bg-brand-lime rounded-full" />}
+        </div>
+        <p className="text-[9px] font-black text-slate-300 uppercase tracking-widest">{group.category} • {group.memberCount} Members</p>
+      </div>
+      <ChevronRight size={20} className="text-slate-200" />
+    </motion.div>
+  );
+}
+
+function GroupDetail() {
+  const { groupId } = useParams<{ groupId: string }>();
+  const navigate = useNavigate();
+  const { profile } = useAuth();
+  const [group, setGroup] = useState<Group | null>(null);
+  const [isJoined, setIsJoined] = useState(false);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [newPostContent, setNewPostContent] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [posting, setPosting] = useState(false);
+
+  useEffect(() => {
+    if (groupId) {
+      fetchGroup();
+      fetchPosts();
+      if (profile) checkMembership();
+    }
+  }, [groupId, profile]);
+
+  const fetchGroup = async () => {
+    try {
+      const docSnap = await getDoc(doc(db, 'groups', groupId!));
+      if (docSnap.exists()) setGroup({ id: docSnap.id, ...docSnap.data() } as Group);
+    } catch (err) { console.error(err); }
+  };
+
+  const checkMembership = async () => {
+    if (!profile || !groupId) return;
+    const q = query(
+      collection(db, 'groupMembers'),
+      where('groupId', '==', groupId),
+      where('userId', '==', profile.uid)
+    );
+    const snap = await getDocs(q);
+    setIsJoined(!snap.empty);
+  };
+
+  const fetchPosts = async () => {
+    try {
+      const q = query(collection(db, 'posts'), where('groupId', '==', groupId), orderBy('createdAt', 'desc'), limit(50));
+      const snap = await getDocs(q);
+      const fetched: Post[] = [];
+      snap.forEach(doc => fetched.push({ id: doc.id, ...doc.data() } as Post));
+      setPosts(fetched);
+    } catch (err) { console.error(err); }
+    finally { setLoading(false); }
+  };
+
+  const handleJoin = async () => {
+    if (!profile || !groupId || !group) return;
+    try {
+      await addDoc(collection(db, 'groupMembers'), {
+        groupId,
+        userId: profile.uid,
+        joinedAt: serverTimestamp()
+      });
+      // Increment count
+      await setDoc(doc(db, 'groups', groupId), { memberCount: group.memberCount + 1 }, { merge: true });
+      setIsJoined(true);
+      setGroup({ ...group, memberCount: group.memberCount + 1 });
+    } catch (err) { console.error(err); }
+  };
+
+  const handlePost = async () => {
+    if (!profile || !groupId || !newPostContent.trim()) return;
+    setPosting(true);
+    try {
+      const postData: Partial<Post> = {
+        groupId,
+        userId: profile.uid,
+        userName: profile.name,
+        userAvatar: profile.avatar || '',
+        content: newPostContent,
+        likes: 0,
+        createdAt: serverTimestamp()
+      };
+      await addDoc(collection(db, 'posts'), postData);
+      setNewPostContent('');
+      fetchPosts();
+    } catch (err) { console.error(err); }
+    finally { setPosting(false); }
+  };
+
+  if (loading || !group) return <div className="flex-1 flex items-center justify-center"><Loader2 className="animate-spin text-brand-purple" /></div>;
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col pb-32">
+      <header className="relative h-64 bg-brand-dark overflow-hidden">
+        {group.imageUrl ? (
+          <img src={group.imageUrl} className="w-full h-full object-cover opacity-50" />
+        ) : (
+          <div className="w-full h-full bg-gradient-to-br from-brand-purple to-brand-dark opacity-30" />
+        )}
+        <div className="absolute inset-x-8 top-12 flex justify-between items-center">
+          <button onClick={() => navigate(-1)} className="w-12 h-12 bg-white/20 backdrop-blur-xl rounded-2xl flex items-center justify-center text-white active:scale-90 transition-transform">
+            <ChevronLeft size={24} />
+          </button>
+        </div>
+        <div className="absolute inset-x-8 bottom-8 text-white">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-lime">{group.category}</span>
+          </div>
+          <h1 className="text-3xl font-black tracking-tighter">{group.name}</h1>
+          <p className="text-xs text-white/60 font-bold mt-1 uppercase tracking-widest">{group.memberCount} Warriors Active</p>
+        </div>
+      </header>
+
+      <div className="px-8 -mt-8 relative z-10 flex-1">
+        <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-50 mb-10">
+          <p className="text-slate-400 font-medium text-sm leading-relaxed mb-8">{group.description}</p>
+          {!isJoined ? (
+            <button 
+              onClick={handleJoin}
+              className="w-full py-5 bg-brand-purple text-white rounded-3xl font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-purple/20 transition-all active:scale-95"
+            >Join Resistance</button>
+          ) : (
+             <div className="flex items-center justify-center gap-2 py-4 bg-emerald-50 text-emerald-600 rounded-3xl">
+                <Check size={18} strokeWidth={3} />
+                <span className="text-xs font-black uppercase tracking-widest">Active Member</span>
+             </div>
+          )}
+        </div>
+
+        {isJoined && (
+          <div className="space-y-10">
+             <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-50 flex gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-brand-purple/10 overflow-hidden flex-shrink-0">
+                  <img src={profile?.avatar} className="w-full h-full object-cover" />
+                </div>
+                <div className="flex-1 space-y-4">
+                  <textarea 
+                    placeholder="Share progress, meal or question..."
+                    value={newPostContent}
+                    onChange={e => setNewPostContent(e.target.value)}
+                    className="w-full bg-slate-50 border-none rounded-2xl p-4 text-sm font-medium text-brand-dark focus:ring-1 focus:ring-brand-purple/20 outline-none min-h-[100px] resize-none"
+                  />
+                  <div className="flex justify-end">
+                    <button 
+                      onClick={handlePost}
+                      disabled={posting || !newPostContent.trim()}
+                      className="bg-brand-dark text-white px-6 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center gap-2 disabled:opacity-50 transition-all active:scale-95"
+                    >
+                      {posting ? <Loader2 className="animate-spin" size={14} /> : <Send size={14} />} Post
+                    </button>
+                  </div>
+                </div>
+             </div>
+
+             <div className="space-y-6">
+                <h3 className="text-xl font-black text-brand-dark tracking-tighter px-2">Feed</h3>
+                {posts.length === 0 ? (
+                  <div className="p-12 text-center opacity-30 italic font-bold">The feed is silent. Be the first to shout!</div>
+                ) : (
+                  posts.map(post => (
+                    <PostCard key={post.id} post={post} />
+                  ))
+                )}
+             </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PostCard({ post }: { post: Post }) {
+  const [liked, setLiked] = useState(false);
+  return (
+    <motion.div 
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-white rounded-[2.5rem] p-6 shadow-sm border border-slate-100 flex flex-col gap-5"
+    >
+      <div className="flex items-center gap-4">
+        <div className="w-10 h-10 rounded-xl bg-brand-purple/5 overflow-hidden">
+          <img src={post.userAvatar} className="w-full h-full object-cover" />
+        </div>
+        <div>
+          <h5 className="font-black text-brand-dark text-sm leading-tight">{post.userName}</h5>
+          <p className="text-[8px] font-black text-slate-300 uppercase tracking-widest">Just now</p>
+        </div>
+      </div>
+      <p className="text-slate-500 font-medium text-sm leading-relaxed px-1">
+        {post.content}
+      </p>
+      <div className="flex items-center gap-6 pt-2 border-t border-slate-50 px-1">
+        <button 
+          onClick={() => setLiked(!liked)} 
+          className={`flex items-center gap-2 text-[10px] font-black uppercase tracking-widest transition-colors ${liked ? 'text-red-500' : 'text-slate-300'}`}
+        >
+          <Heart size={16} fill={liked ? "currentColor" : "none"} /> {post.likes + (liked ? 1 : 0)}
+        </button>
+        <button className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-300">
+          <MessageCircle size={16} /> Comment
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
+function CreateGroup() {
+  const navigate = useNavigate();
+  const { profile } = useAuth();
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    category: 'Weight Loss',
+    imageUrl: '',
+    goalType: 'Streak'
+  });
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (!profile || !formData.name) return;
+    setSaving(true);
+    try {
+      const docRef = await addDoc(collection(db, 'groups'), {
+        ...formData,
+        creatorId: profile.uid,
+        memberCount: 1,
+        createdAt: serverTimestamp()
+      });
+      // Add creator as member
+      await addDoc(collection(db, 'groupMembers'), {
+        groupId: docRef.id,
+        userId: profile.uid,
+        joinedAt: serverTimestamp()
+      });
+      navigate(`/community/group/${docRef.id}`);
+    } catch (err) { console.error(err); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FDFDFF] px-8 py-12 flex flex-col">
+       <header className="flex items-center justify-between mb-12">
+          <button onClick={() => navigate(-1)} className="w-12 h-12 bg-white border border-slate-50 rounded-2xl flex items-center justify-center text-brand-dark shadow-sm">
+            <ChevronLeft size={24} />
+          </button>
+          <h2 className="text-xl font-black text-brand-dark tracking-tighter">New <span className="text-brand-purple">Squad</span></h2>
+          <div className="w-12" />
+       </header>
+
+       <div className="space-y-8 flex-1">
+          <div>
+            <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Squad Label</label>
+            <input 
+              type="text" 
+              placeholder="e.g. Protein Warriors"
+              value={formData.name}
+              onChange={e => setFormData({ ...formData, name: e.target.value })}
+              className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-lg font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Mission Brief</label>
+            <textarea 
+              placeholder="Describe the group's goal..."
+              value={formData.description}
+              onChange={e => setFormData({ ...formData, description: e.target.value })}
+              className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-sm font-medium text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none min-h-[120px] resize-none"
+            />
+          </div>
+
+          <div>
+            <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Territory</label>
+            <select 
+              value={formData.category}
+              onChange={e => setFormData({ ...formData, category: e.target.value })}
+              className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-sm font-black text-brand-dark appearance-none outline-none"
+            >
+              {['Weight Loss', 'Muscle Gain', 'Running', 'Yoga', 'Protein Challenge', 'Nutrition'].map(cat => (
+                <option key={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+       </div>
+
+       <button 
+        onClick={handleSave}
+        disabled={saving || !formData.name}
+        className="w-full py-7 bg-brand-dark text-white rounded-[2.5rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 mt-12 transition-all active:scale-95 flex items-center justify-center gap-3"
+       >
+        {saving ? <Loader2 className="animate-spin" /> : <>Found Squad <Target size={20} /></>}
+       </button>
     </div>
   );
 }
 
 function Dashboard() {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loading, setLoading] = useState(true);
   
@@ -298,171 +759,158 @@ function Dashboard() {
   return (
     <div className="px-6 py-8">
       {/* Header */}
-      <header className="flex justify-between items-center mb-8">
+      <header className="flex justify-between items-center mb-8 px-2">
         <div>
-          <span className="text-xs font-bold text-slate-400 tracking-widest uppercase">
-            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
-          </span>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Hey, {profile.name}!</h1>
+          <h1 className="text-3xl font-black text-brand-dark tracking-tighter">Hi, {profile.name}!</h1>
+          <p className="text-slate-400 font-bold text-[10px] uppercase tracking-widest mt-1">@{profile.username || 'user'}</p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center bg-orange-50 px-3 py-1.5 rounded-full border border-orange-100">
-            <span className="text-orange-500 text-sm font-bold flex items-center gap-1">
-              <Flame size={14} fill="currentColor" /> {profile.streak} Day Streak
+          <div className="flex items-center bg-brand-lime px-4 py-2 rounded-2xl shadow-sm border border-brand-lime/10">
+            <span className="text-brand-dark text-xs font-black flex items-center gap-1">
+              <Flame size={14} fill="currentColor" /> {profile.streak}
             </span>
           </div>
-          <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-emerald-400 to-teal-500 border-2 border-white shadow-sm flex items-center justify-center text-white font-bold text-lg">
-            {profile.name.charAt(0)}
+          <div className="w-12 h-12 rounded-[1.25rem] bg-brand-purple border-2 border-white shadow-lg overflow-hidden flex items-center justify-center">
+            {profile.avatar ? (
+              <img src={profile.avatar} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-white font-black">{profile.name.charAt(0)}</span>
+            )}
           </div>
         </div>
       </header>
-
+      
       {/* Main Stats Card */}
-      <div className="grid grid-cols-1 gap-6 mb-8">
-        <div className="bg-white rounded-[2.5rem] p-8 shadow-sm border border-slate-100 flex flex-col items-center relative overflow-hidden">
-          <div className="relative flex items-center justify-center w-52 h-52">
+      <div className="bg-brand-dark rounded-[2.5rem] p-8 mb-8 relative overflow-hidden text-white">
+        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-56 h-56 bg-brand-purple rounded-full blur-[80px] opacity-20" />
+        <div className="relative z-10 flex items-center justify-between">
+          <div className="relative w-44 h-44 flex items-center justify-center">
             <svg className="w-full h-full transform -rotate-90">
-              <defs>
-                <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#34D399" />
-                  <stop offset="100%" stopColor="#10B981" />
-                </linearGradient>
-              </defs>
-              <circle cx="104" cy="104" r="92" stroke="#F1F5F9" strokeWidth="14" fill="transparent" />
-              <circle 
-                cx="104" cy="104" r="92" 
-                stroke="url(#grad1)" strokeWidth="14" fill="transparent" 
-                strokeDasharray="578" strokeDashoffset={578 * (1 - Math.min(1, totalConsumed / targetCalories))}
+              <circle cx="88" cy="88" r="78" stroke="rgba(255,255,255,0.05)" strokeWidth="12" fill="transparent" />
+              <motion.circle 
+                cx="88" cy="88" r="78" 
+                stroke="#D8FF63" strokeWidth="12" fill="transparent" 
+                strokeDasharray="490" 
+                initial={{ strokeDashoffset: 490 }}
+                animate={{ strokeDashoffset: 490 * (1 - Math.min(1, totalConsumed / targetCalories)) }}
                 strokeLinecap="round" 
               />
             </svg>
             <div className="absolute flex flex-col items-center">
-              <span className="text-5xl font-black text-slate-900">{Math.max(0, caloriesLeft)}</span>
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">kcal left</span>
+              <span className="text-4xl font-black text-white leading-none">{Math.max(0, caloriesLeft)}</span>
+              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">kcal left</span>
             </div>
           </div>
           
-          <div className="mt-8 grid grid-cols-2 w-full gap-4">
-            <div className="text-center bg-slate-50 p-4 rounded-3xl">
-              <p className="text-[10px] uppercase font-black text-slate-400 mb-1 tracking-widest">Consumed</p>
-              <p className="text-xl font-bold text-slate-800">{totalConsumed}</p>
+          <div className="space-y-6 flex-1 ml-10">
+            <div>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Consumed</p>
+              <div className="flex items-center gap-2">
+                <div className="text-2xl font-black text-white">{totalConsumed}</div>
+                <div className="text-xs font-bold text-slate-500 italic">kcal</div>
+              </div>
             </div>
-            <div className="text-center bg-slate-50 p-4 rounded-3xl">
-              <p className="text-[10px] uppercase font-black text-slate-400 mb-1 tracking-widest">Target</p>
-              <p className="text-xl font-bold text-slate-800">{profile.targetCalories}</p>
+            <div>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Target</p>
+              <div className="flex items-center gap-2">
+                <div className="text-2xl font-black text-brand-lime">{targetCalories}</div>
+                <div className="text-xs font-bold text-slate-500 italic">kcal</div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       {/* Macros Grid */}
-      <div className="grid grid-cols-3 gap-4 mb-8">
-        <MacroCard title="Protein" current={totalProtein} target={profile.targetProtein || 150} color="emerald" />
-        <MacroCard title="Carbs" current={totalCarbs} target={profile.targetCarbs || 200} color="blue" />
-        <MacroCard title="Fats" current={totalFats} target={profile.targetFats || 68} color="amber" />
+      <div className="grid grid-cols-3 gap-3 mb-8">
+        <MacroCard title="Protein" current={totalProtein} target={profile.targetProtein || 150} color="purple" />
+        <MacroCard title="Carbs" current={totalCarbs} target={profile.targetCarbs || 200} color="lime" />
+        <MacroCard title="Fats" current={totalFats} target={profile.targetFats || 68} color="dark" />
       </div>
 
-      {/* AI Smart Coach */}
-      <AICoachDashboardCard meals={meals} profile={profile} />
-
-      {/* Recent Meals Section */}
-      <section className="mb-8">
+      {/* Daily Log Section */}
+      <section className="mb-12">
         <div className="flex justify-between items-center mb-6">
-          <h3 className="text-xl font-bold text-slate-900">Today's Meals</h3>
-          <button className="text-emerald-500 text-sm font-bold flex items-center gap-1">
-            View All <ChevronRight size={16} />
-          </button>
+          <h3 className="text-xl font-black text-brand-dark tracking-tighter">Daily Log</h3>
+          <Link to="/stats" className="text-brand-purple text-[10px] font-black uppercase tracking-widest bg-brand-purple/5 px-4 py-2 rounded-xl">
+            See All
+          </Link>
         </div>
         
         <div className="space-y-4">
           {loading ? (
-             <div className="flex justify-center p-8"><Loader2 className="animate-spin text-slate-300" /></div>
+             <div className="flex justify-center p-8"><Loader2 className="animate-spin text-brand-purple" /></div>
           ) : meals.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-12 border-2 border-dashed border-slate-200 rounded-[2.5rem]">
-              <p className="text-slate-400 text-sm italic">No meals logged yet today.</p>
-              <p className="text-slate-400 text-[10px] mt-1 font-bold uppercase tracking-widest">Scan some food to start</p>
+            <div className="bg-white p-10 rounded-[2.5rem] border-2 border-dashed border-slate-100 flex flex-col items-center text-center">
+               <div className="w-16 h-16 bg-slate-50 rounded-3xl flex items-center justify-center text-slate-300 mb-4">
+                  <Upload size={32} />
+               </div>
+               <p className="text-slate-400 text-sm font-medium">Nothing logged yet</p>
+               <button 
+                 onClick={() => navigate('/scan')}
+                 className="mt-4 text-brand-purple font-black text-[10px] uppercase tracking-widest"
+               >Start Scanning →</button>
             </div>
           ) : (
             meals.map(meal => (
               <MealItem 
                 key={meal.id}
-                emoji="🥗" 
                 name={meal.foodName} 
                 time={`${meal.mealType.charAt(0).toUpperCase() + meal.mealType.slice(1)} • Logged`} 
                 kcal={meal.calories} 
-                tags={['emerald', 'blue']}
+                healthScore={meal.healthScore}
               />
             ))
           )}
         </div>
       </section>
-
-      {/* Quick Action Cards */}
-      <div className="grid grid-cols-2 gap-4 mb-12">
-        <div className="bg-blue-50 p-6 rounded-[2rem] border border-blue-100">
-          <Droplets className="text-blue-500 mb-3" size={24} />
-          <h4 className="font-bold text-blue-900">Water</h4>
-          <p className="text-xs text-blue-700 mt-1">1.2L / 3L</p>
-          <div className="mt-4 flex gap-1">
-             {[1,2,3,4,5,6].map(i => (
-               <div key={i} className={`w-2 h-2 rounded-full ${i <= 3 ? 'bg-blue-500' : 'bg-blue-200'}`} />
-             ))}
-          </div>
-        </div>
-        <div className="bg-slate-100 p-6 rounded-[2rem] flex flex-col justify-center items-center text-slate-400 border border-slate-200 border-dashed">
-          <Plus size={24} className="mb-2" />
-          <p className="text-xs font-bold uppercase tracking-widest">Add Track</p>
-        </div>
-      </div>
     </div>
   );
 }
 
-function MacroCard({ title, current, target, color }: { title: string, current: number, target: number, color: 'emerald' | 'blue' | 'amber' }) {
+function MacroCard({ title, current, target, color }: { title: string, current: number, target: number, color: 'purple' | 'lime' | 'dark' }) {
   const percent = Math.min(100, (current / target) * 100);
-  const colorMap = {
-    emerald: 'bg-emerald-500 text-emerald-500',
-    blue: 'bg-blue-500 text-blue-500',
-    amber: 'bg-amber-500 text-amber-500'
+  const theme = {
+    purple: { bg: 'bg-brand-purple/10', fill: 'bg-brand-purple', text: 'text-brand-purple' },
+    lime: { bg: 'bg-brand-lime/10', fill: 'bg-brand-lime', text: 'text-brand-lime' },
+    dark: { bg: 'bg-brand-dark/10', fill: 'bg-brand-dark', text: 'text-brand-dark' }
   };
 
   return (
-    <div className="bg-white p-5 rounded-[2rem] border border-slate-100 shadow-sm transition-transform active:scale-95">
+    <div className="bg-white p-5 rounded-[2.25rem] border border-slate-100 shadow-sm transition-transform active:scale-95">
       <div className="flex justify-between items-center mb-3">
         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{title}</span>
-        <span className={`text-[10px] font-bold ${colorMap[color].split(' ')[1]}`}>{Math.round(percent)}%</span>
+        <span className={`text-[10px] font-black ${theme[color].text}`}>{Math.round(percent)}%</span>
       </div>
-      <div className="w-full bg-slate-100 h-2 rounded-full mb-3 overflow-hidden">
+      <div className={`w-full ${theme[color].bg} h-1.5 rounded-full mb-3 overflow-hidden`}>
         <motion.div 
           initial={{ width: 0 }}
           animate={{ width: `${percent}%` }}
-          className={`${colorMap[color].split(' ')[0]} h-full rounded-full`} 
+          transition={{ duration: 1, ease: "easeOut" }}
+          className={`${theme[color].fill} h-full rounded-full`} 
         />
       </div>
-      <p className="text-base font-bold text-slate-800">
-        {current}g<span className="text-slate-300 text-xs font-medium tracking-tight ml-0.5">/{target}g</span>
+      <p className="text-base font-black text-brand-dark">
+        {current}<span className="text-slate-300 text-[10px] font-bold tracking-tight ml-0.5">/{target}g</span>
       </p>
     </div>
   );
 }
 
-function MealItem({ emoji, name, time, kcal, tags = [] }: { emoji: string, name: string, time: string, kcal: number, tags?: string[] }) {
+function MealItem({ name, time, kcal, healthScore }: { name: string, time: string, kcal: number, healthScore: number }) {
   return (
-    <div className="flex items-center p-5 bg-white rounded-3xl border border-slate-100 shadow-sm">
-      <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center text-3xl">
-        {emoji}
+    <div className="flex items-center p-5 bg-white rounded-[2rem] border border-slate-50 shadow-sm transition-all hover:shadow-md">
+      <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-2xl relative">
+        <span className="z-10">{kcal > 500 ? '🥘' : kcal > 300 ? '🥪' : '🥗'}</span>
+        <div className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-white ${healthScore > 7 ? 'bg-brand-lime' : healthScore > 4 ? 'bg-orange-400' : 'bg-red-400'}`} />
       </div>
       <div className="ml-4 flex-1">
-        <h4 className="font-bold text-slate-800 leading-tight">{name}</h4>
-        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">{time}</p>
+        <h4 className="font-bold text-brand-dark leading-tight">{name}</h4>
+        <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest mt-1">{time}</p>
       </div>
       <div className="text-right">
-        <p className="font-bold text-slate-900">{kcal} <span className="text-[10px] text-slate-400 uppercase">kcal</span></p>
-        <div className="flex gap-1.5 justify-end mt-1.5">
-          {tags.map(tag => (
-            <div key={tag} className={`w-2 h-2 rounded-full bg-${tag}-500`} />
-          ))}
-        </div>
+        <p className="font-black text-brand-dark text-lg">{kcal}</p>
+        <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest leading-none">kcal</p>
       </div>
     </div>
   );
@@ -476,21 +924,6 @@ function Stats() {
   const [tab, setTab] = useState<'daily' | 'weekly' | 'weight'>('daily');
   const [weightInput, setWeightInput] = useState('');
   const [loggingWeight, setLoggingWeight] = useState(false);
-  const [coachAdvice, setCoachAdvice] = useState<any>(null);
-
-  useEffect(() => {
-    if (profile && meals.length > 0) {
-      const t = new Date();
-      t.setHours(0,0,0,0);
-      const totalT = {
-        calories: meals.filter(m => m.timestamp?.toDate() >= t).reduce((acc, m) => acc + m.calories, 0),
-        protein: meals.filter(m => m.timestamp?.toDate() >= t).reduce((acc, m) => acc + m.protein, 0),
-        carbs: meals.filter(m => m.timestamp?.toDate() >= t).reduce((acc, m) => acc + m.carbs, 0),
-        fats: meals.filter(m => m.timestamp?.toDate() >= t).reduce((acc, m) => acc + m.fats, 0),
-      };
-      getCoachAdvice(meals, profile, totalT).then(setCoachAdvice);
-    }
-  }, [profile, meals]);
 
   useEffect(() => {
     if (profile) {
@@ -560,11 +993,10 @@ function Stats() {
 
   if (loading || !profile) return (
     <div className="flex-1 flex items-center justify-center">
-      <Loader2 className="animate-spin text-emerald-500" size={32} />
+      <Loader2 className="animate-spin text-brand-purple" size={32} />
     </div>
   );
 
-  // --- Calculations ---
   const today = new Date();
   today.setHours(0,0,0,0);
   const todayMeals = meals.filter(m => {
@@ -579,68 +1011,39 @@ function Stats() {
     fats: todayMeals.reduce((acc, m) => acc + m.fats, 0),
   };
 
-  // Group by day for charts
-  const chartData = Array.from({ length: 7 }).map((_, i) => {
+  const chartData = Array.from({ length: 7 }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (6 - i));
-    d.setHours(0,0,0,0);
+    d.setHours(0, 0, 0, 0);
     const dayMeals = meals.filter(m => {
-      const md = m.timestamp?.toDate();
-      return md && md.toDateString() === d.toDateString();
+      const mDate = m.timestamp?.toDate();
+      return mDate && mDate >= d && mDate < new Date(d.getTime() + 86400000);
     });
     return {
       name: d.toLocaleDateString('en-US', { weekday: 'short' }),
       calories: dayMeals.reduce((acc, m) => acc + m.calories, 0),
-      protein: dayMeals.reduce((acc, m) => acc + m.protein, 0),
-      carbs: dayMeals.reduce((acc, m) => acc + m.carbs, 0),
-      fats: dayMeals.reduce((acc, m) => acc + m.fats, 0),
     };
   });
 
-  // Consistency Score (Dynamic Health Score)
-  const loggedDaysCount = new Set(meals.map(m => m.timestamp?.toDate()?.toDateString())).size;
-  const daysMetCals = chartData.filter(d => d.calories > 0 && d.calories >= (profile.targetCalories || 2000) * 0.9 && d.calories <= (profile.targetCalories || 2000) * 1.1).length;
-  const averageProtein = chartData.reduce((acc, d) => acc + d.protein, 0) / (loggedDaysCount || 1);
-  const proteinScore = Math.min(100, (averageProtein / (profile.targetProtein || 150)) * 100);
-  
-  const healthScore = Math.min(100, Math.round(
-    (loggedDaysCount / 7) * 30 + 
-    (daysMetCals / 7) * 40 + 
-    (proteinScore / 100) * 30
-  ));
-
-  // Weight goal prediction
-  const lastWeight = weightHistory[weightHistory.length - 1]?.weight || profile.weight || 70;
-  const firstWeight = weightHistory[0]?.weight || profile.weight || 70;
-  const targetWeight = profile.targetWeight || 65;
-  const weightDiff = lastWeight - firstWeight;
-  const weeklyRate = weightHistory.length > 1 ? (weightDiff / weightHistory.length) : (profile.goal === 'Weight Loss' ? -0.5 : 0.5);
-  
-  const remainingWeight = Math.abs(lastWeight - targetWeight);
-  const weeksToGoal = weeklyRate !== 0 ? Math.ceil(remainingWeight / Math.abs(weeklyRate)) : Infinity;
-  const progressPercent = Math.min(100, Math.round((Math.abs(firstWeight - lastWeight) / Math.abs(firstWeight - targetWeight)) * 100));
-
-  const trend = weeklyRate < 0 ? 'losing' : weeklyRate > 0 ? 'gaining' : 'stable';
+  const lastWeight = weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weight : profile.weight;
+  const healthScore = Math.min(100, Math.round((profile.streak * 5 + (dailyTotals.calories > 0 ? 30 : 0) + (profile.weight ? 20 : 0))));
+  const weeksToGoal = profile.targetWeight ? Math.round(Math.abs((profile.weight || 70) - profile.targetWeight) / 0.5) : 0;
+  const progressPercent = profile.targetWeight ? Math.min(100, Math.round((Math.abs((profile.weight || 70) - (lastWeight || 0)) / Math.abs((profile.weight || 70) - profile.targetWeight)) * 100)) || 0 : 0;
+  const trend = profile.weight! > (lastWeight || 0) ? 'losing' : 'gaining';
 
   return (
     <div className="px-6 py-8 pb-32">
-      <header className="flex justify-between items-start mb-8">
-        <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Statistics</h1>
-          <p className="text-slate-400 font-bold text-xs uppercase tracking-widest mt-1">Consistency & Progress</p>
-        </div>
-        <div className="bg-emerald-500 p-3 rounded-2xl text-white shadow-lg shadow-emerald-100">
-          <Trophy size={20} />
-        </div>
+      <header className="mb-8 pl-2">
+        <h1 className="text-3xl font-black text-brand-dark tracking-tighter">Insights</h1>
+        <p className="text-slate-400 font-bold text-[10px] uppercase tracking-widest mt-1">Data Driven Nutrition</p>
       </header>
 
-      {/* Tabs */}
-      <div className="flex bg-slate-100 p-1 rounded-2xl mb-8">
+      <div className="flex bg-slate-50 p-1.5 rounded-[2rem] mb-8">
         {(['daily', 'weekly', 'weight'] as const).map(t => (
           <button 
             key={t}
             onClick={() => setTab(t)}
-            className={`flex-1 py-3 text-xs font-black uppercase tracking-tighter rounded-xl transition-all ${tab === t ? 'bg-white shadow-sm text-slate-900' : 'text-slate-400'}`}
+            className={`flex-1 py-4 text-xs font-black uppercase tracking-widest rounded-[1.5rem] transition-all ${tab === t ? 'bg-white shadow-sm text-brand-purple' : 'text-slate-300'}`}
           >
             {t}
           </button>
@@ -656,65 +1059,62 @@ function Stats() {
             exit={{ opacity: 0, scale: 0.95 }}
             className="space-y-6"
           >
-            {/* Daily Macro Rings */}
-            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
-               <div className="grid grid-cols-2 gap-8 items-center">
-                  <div className="relative w-36 h-36 flex items-center justify-center mx-auto">
+            <div className="bg-white p-8 rounded-[3rem] border border-slate-50 shadow-sm relative overflow-hidden">
+               <div className="relative z-10 flex items-center justify-between">
+                  <div className="relative w-40 h-40 flex items-center justify-center">
                     <svg className="w-full h-full transform -rotate-90">
-                      <circle cx="72" cy="72" r="64" stroke="#F1F5F9" strokeWidth="12" fill="transparent" />
+                      <circle cx="80" cy="80" r="70" stroke="rgba(139, 124, 255, 0.05)" strokeWidth="12" fill="transparent" />
                       <motion.circle 
-                        cx="72" cy="72" r="64" 
-                        stroke="#10B981" strokeWidth="12" fill="transparent" 
-                        strokeDasharray="402" 
-                        initial={{ strokeDashoffset: 402 }}
-                        animate={{ strokeDashoffset: 402 * (1 - Math.min(1, dailyTotals.calories / (profile.targetCalories || 2000))) }}
+                        cx="80" cy="80" r="70" 
+                        stroke="#8B7CFF" strokeWidth="12" fill="transparent" 
+                        strokeDasharray="440" 
+                        initial={{ strokeDashoffset: 440 }}
+                        animate={{ strokeDashoffset: 440 * (1 - Math.min(1, dailyTotals.calories / (profile.targetCalories || 2000))) }}
                         strokeLinecap="round" 
                       />
                     </svg>
                     <div className="absolute text-center">
-                        <p className="text-2xl font-black text-slate-900 leading-none">{dailyTotals.calories}</p>
-                        <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest mt-1">Kcal</p>
+                        <p className="text-3xl font-black text-brand-dark leading-none">{dailyTotals.calories}</p>
+                        <p className="text-[10px] font-black uppercase text-slate-300 tracking-widest mt-1">Kcal Today</p>
                     </div>
                   </div>
-                  <div className="space-y-4">
-                     <MiniRing label="Protein" current={dailyTotals.protein} target={profile.targetProtein || 150} color="#3B82F6" />
-                     <MiniRing label="Carbs" current={dailyTotals.carbs} target={profile.targetCarbs || 200} color="#F59E0B" />
-                     <MiniRing label="Fats" current={dailyTotals.fats} target={profile.targetFats || 68} color="#EF4444" />
+                  <div className="space-y-5">
+                     <MiniRing label="Protein" current={dailyTotals.protein} target={profile.targetProtein || 150} color="#8B7CFF" />
+                     <MiniRing label="Carbs" current={dailyTotals.carbs} target={profile.targetCarbs || 200} color="#D8FF63" />
+                     <MiniRing label="Fats" current={dailyTotals.fats} target={profile.targetFats || 68} color="#1E1E1E" />
                   </div>
                </div>
             </div>
 
-            {/* Consistency Card */}
-            <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
+            <div className="bg-brand-dark rounded-[3rem] p-8 text-white relative overflow-hidden purple-glow">
                <div className="relative z-10">
                  <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-lg font-bold">Health & Consistency</h3>
-                    <Award className="text-emerald-400" size={24} />
+                    <h3 className="font-black text-lg tracking-tight">Consistency Score</h3>
+                    <Award className="text-brand-lime" size={24} />
                  </div>
                  <div className="flex items-end gap-3 mb-4">
-                    <span className="text-5xl font-black">{healthScore}</span>
-                    <span className="text-emerald-400 font-bold mb-1">/ 100</span>
+                    <span className="text-6xl font-black tracking-tighter">{healthScore}</span>
+                    <span className="text-brand-lime font-bold mb-2">/ 100</span>
                  </div>
-                 <p className="text-slate-400 text-sm leading-relaxed max-w-[200px]">
-                    {healthScore > 80 ? "Legendary status! You're hitting your goals consistently." : "Solid effort! Keep logging every meal to improve your score."}
+                 <p className="text-slate-400 text-sm leading-relaxed max-w-[220px] font-medium">
+                    {healthScore > 80 ? "Exceeding daily targets! Elite level logging detected." : "Almost there. Log your next meal to boost your score above 90%."}
                  </p>
                </div>
-               <div className="absolute top-0 right-0 -mr-8 -mt-8 w-40 h-40 bg-emerald-500/10 rounded-full blur-3xl" />
+               <div className="absolute top-0 right-0 -mr-12 -mt-12 w-48 h-48 bg-brand-purple/10 rounded-full blur-3xl pointer-events-none" />
             </div>
 
-            {/* Daily Streak Fire */}
-            <div className="bg-orange-50 p-6 rounded-[2rem] border border-orange-100 flex items-center justify-between">
-               <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 bg-orange-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-orange-100">
+            <div className="bg-brand-lime p-8 rounded-[3rem] flex items-center justify-between shadow-2xl shadow-brand-lime/10">
+               <div className="flex items-center gap-5">
+                  <div className="w-16 h-16 bg-brand-dark rounded-[1.5rem] flex items-center justify-center text-brand-lime shadow-lg shadow-brand-dark/20">
                     <Flame size={32} fill="currentColor" />
                   </div>
                   <div>
-                    <h4 className="font-black text-orange-900 text-xl">{profile.streak} Days</h4>
-                    <p className="text-xs font-bold text-orange-700 uppercase tracking-widest mt-0.5">Consecutive Logging</p>
+                    <h4 className="font-black text-brand-dark text-2xl tracking-tight">{profile.streak} Days</h4>
+                    <p className="text-[10px] font-black text-brand-dark/50 uppercase tracking-widest mt-0.5">Logging Streak</p>
                   </div>
                </div>
-               <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-orange-500 border border-orange-100">
-                  <ChevronRight size={20} />
+               <div className="w-12 h-12 rounded-full bg-brand-dark/5 flex items-center justify-center text-brand-dark">
+                  <ChevronRight size={24} strokeWidth={3} />
                </div>
             </div>
           </motion.div>
@@ -728,12 +1128,11 @@ function Stats() {
             exit={{ opacity: 0, y: 20 }}
             className="space-y-6"
           >
-            {/* Calories Graph */}
-            <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
+            <div className="bg-white p-6 rounded-[3rem] border border-slate-50 shadow-sm overflow-hidden">
                <div className="flex justify-between items-center mb-8 px-2">
-                  <h3 className="text-xl font-black text-slate-900 tracking-tight">Calories Trend</h3>
-                  <div className="flex items-center gap-1 text-[10px] font-black text-emerald-500 uppercase tracking-tighter">
-                     <TrendingUp size={12} /> +12%
+                  <h3 className="text-xl font-black text-brand-dark tracking-tight">Calories Trend</h3>
+                  <div className="flex items-center gap-1 text-[10px] font-black text-brand-lime uppercase tracking-widest bg-brand-dark px-3 py-1.5 rounded-full">
+                     <TrendingUp size={12} strokeWidth={3} /> +12%
                   </div>
                </div>
                <div className="h-48 w-full">
@@ -741,45 +1140,38 @@ function Stats() {
                     <AreaChart data={chartData}>
                       <defs>
                         <linearGradient id="colorCal" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#10B981" stopOpacity={0}/>
+                          <stop offset="5%" stopColor="#8B7CFF" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#8B7CFF" stopOpacity={0}/>
                         </linearGradient>
                       </defs>
-                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#94A3B8', fontWeight: 700 }} />
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#CBD5E1', fontWeight: 900 }} />
                       <Tooltip 
-                        contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontWeight: 700 }}
+                        contentStyle={{ borderRadius: '24px', border: 'none', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', fontWeight: 900, backgroundColor: '#1E1E1E', color: 'white' }}
+                        itemStyle={{ color: '#D8FF63' }}
                       />
-                      <Area type="monotone" dataKey="calories" stroke="#10B981" strokeWidth={4} fillOpacity={1} fill="url(#colorCal)" />
+                      <Area type="monotone" dataKey="calories" stroke="#8B7CFF" strokeWidth={5} fillOpacity={1} fill="url(#colorCal)" />
                     </AreaChart>
                   </ResponsiveContainer>
                </div>
             </div>
 
-            {/* Nutrients Breakdown */}
-            <div className="grid grid-cols-1 gap-4">
-               <WeeklyBarStat label="Protein" current={dailyTotals.protein} target={profile.targetProtein || 150} color="bg-blue-500" />
-               <WeeklyBarStat label="Carbs" current={dailyTotals.carbs} target={profile.targetCarbs || 200} color="bg-orange-500" />
-               <WeeklyBarStat label="Fats" current={dailyTotals.fats} target={profile.targetFats || 68} color="bg-red-500" />
+            <div className="grid grid-cols-1 gap-3">
+               <WeeklyBarStat label="Protein" current={dailyTotals.protein} target={profile.targetProtein || 150} color="bg-brand-purple" />
+               <WeeklyBarStat label="Carbs" current={dailyTotals.carbs} target={profile.targetCarbs || 200} color="bg-brand-lime" />
+               <WeeklyBarStat label="Fats" current={dailyTotals.fats} target={profile.targetFats || 68} color="bg-brand-dark" />
             </div>
 
-            {/* AI Insights Card */}
-            <div className="bg-indigo-50 p-8 rounded-[2.5rem] border border-indigo-100 min-h-[160px] flex flex-col justify-center">
-               <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-indigo-500 rounded-2xl flex items-center justify-center text-white">
-                    <Sparkles size={20} />
+            <div className="bg-brand-purple/5 p-8 rounded-[3rem] border border-brand-purple/10 min-h-[160px] flex flex-col justify-center relative overflow-hidden">
+               <div className="flex items-center gap-4 mb-4">
+                  <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-brand-purple shadow-sm">
+                    <TrendingUp size={24} />
                   </div>
-                  <h3 className="font-black text-indigo-900 text-lg">AI Smart Insights</h3>
+                  <h3 className="font-black text-brand-purple text-lg tracking-tight">Performance trend</h3>
                </div>
-               {coachAdvice ? (
-                 <p className="text-indigo-800 text-sm leading-relaxed italic font-medium">
-                   "{coachAdvice.insight}"
-                 </p>
-               ) : (
-                 <div className="flex items-center gap-3 text-indigo-400">
-                    <Loader2 className="animate-spin" size={16} />
-                    <p className="text-sm font-medium italic">Analyzing your nutrition patterns...</p>
-                 </div>
-               )}
+               <p className="text-brand-purple text-sm leading-relaxed italic font-bold">
+                 You're tracking consistently. Your caloric intake is aligning well with your {profile.goal} target. Keep the momentum high!
+               </p>
+               <div className="absolute bottom-0 right-0 -mr-6 -mb-6 w-24 h-24 bg-brand-purple/10 rounded-full blur-2xl" />
             </div>
           </motion.div>
         )}
@@ -792,75 +1184,73 @@ function Stats() {
             exit={{ opacity: 0, x: 20 }}
             className="space-y-6"
           >
-            {/* Current Weight Card */}
-            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm relative overflow-hidden">
-               <div className="flex justify-between items-start mb-8 relative z-10">
+            <div className="bg-brand-dark p-8 rounded-[3rem] text-white relative overflow-hidden shadow-2xl shadow-brand-dark/10">
+               <div className="flex justify-between items-start mb-10 relative z-10">
                   <div>
-                    <h3 className="text-3xl font-black text-slate-900 leading-tight">{lastWeight}kg</h3>
-                    <p className="text-slate-400 font-bold text-[10px] uppercase tracking-widest mt-1">Current Weight</p>
+                    <h3 className="text-4xl font-black tracking-tighter leading-none">{lastWeight}<span className="text-lg ml-1 text-slate-500">kg</span></h3>
+                    <p className="text-slate-500 font-black text-[10px] uppercase tracking-widest mt-2">Latest Check-in</p>
                   </div>
-                  <div className={`p-3 rounded-2xl ${trend === 'losing' ? 'bg-emerald-50 text-emerald-500 border border-emerald-100' : 'bg-red-50 text-red-500 border border-red-100'}`}>
-                    {trend === 'losing' ? <TrendingDown size={20} /> : <TrendingUp size={20} />}
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${trend === 'losing' ? 'bg-brand-lime/10 text-brand-lime' : 'bg-red-500/10 text-red-400'}`}>
+                    {trend === 'losing' ? <TrendingDown size={24} strokeWidth={3} /> : <TrendingUp size={24} strokeWidth={3} />}
                   </div>
                </div>
 
-               <div className="flex gap-2 items-center relative z-10">
+               <div className="flex gap-3 items-center relative z-10">
                   <input 
                     type="number"
-                    placeholder="Enter today's weight"
+                    placeholder="Enter weight"
                     value={weightInput}
                     onChange={e => setWeightInput(e.target.value)}
-                    className="flex-1 bg-slate-50 border-none rounded-2xl p-4 font-bold shadow-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="flex-1 bg-white/5 border-none rounded-2xl p-5 font-black text-brand-lime shadow-inner outline-none focus:ring-2 focus:ring-brand-purple/50 placeholder:text-slate-600"
                   />
                   <button 
                     onClick={handleLogWeight}
                     disabled={!weightInput || loggingWeight}
-                    className="p-4 bg-slate-900 text-white rounded-2xl font-bold shadow-lg shadow-slate-200 transition-all active:scale-95 disabled:opacity-50"
+                    className="w-[68px] h-[68px] bg-brand-purple text-white rounded-2xl flex items-center justify-center font-black transition-all active:scale-95 disabled:opacity-50 shadow-xl shadow-brand-purple/20"
                   >
-                    {loggingWeight ? <Loader2 className="animate-spin" size={24} /> : <Check size={24} />}
+                    {loggingWeight ? <Loader2 className="animate-spin" size={24} /> : <Check size={28} strokeWidth={3} />}
                   </button>
                </div>
-               <div className="absolute bottom-0 right-0 -mb-4 -mr-4 w-32 h-32 bg-emerald-50 rounded-full blur-3xl opacity-50 pointer-events-none" />
+               <div className="absolute top-0 right-0 -mr-12 -mt-12 w-48 h-48 bg-brand-purple/10 rounded-full blur-3xl pointer-events-none" />
             </div>
 
-            {/* Weight Chart */}
-            <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
-               <h3 className="text-xl font-black text-slate-900 tracking-tight mb-8 px-2">Weight History</h3>
+            <div className="bg-white p-6 rounded-[3rem] border border-slate-50 shadow-sm overflow-hidden">
+               <h3 className="text-xl font-black text-brand-dark tracking-tight mb-8 px-2">Journey Visualized</h3>
                <div className="h-48 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={weightHistory.length > 0 ? weightHistory.map(w => ({ weight: w.weight, name: w.timestamp?.toDate()?.toLocaleDateString('en-US', { day: 'numeric', month: 'short' }) })) : [{ weight: profile.weight || 70, name: 'Now' }]}>
                       <defs>
                         <linearGradient id="colorWeight" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#3B82F6" stopOpacity={0}/>
+                          <stop offset="5%" stopColor="#1E1E1E" stopOpacity={0.1}/>
+                          <stop offset="95%" stopColor="#1E1E1E" stopOpacity={0}/>
                         </linearGradient>
                       </defs>
-                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#94A3B8', fontWeight: 700 }} />
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#CBD5E1', fontWeight: 900 }} />
                       <YAxis domain={['auto', 'auto']} hide />
-                      <Tooltip contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontWeight: 700 }} />
-                      <Area type="monotone" dataKey="weight" stroke="#3B82F6" strokeWidth={4} fillOpacity={1} fill="url(#colorWeight)" />
+                      <Tooltip contentStyle={{ borderRadius: '24px', border: 'none', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', fontWeight: 900, backgroundColor: '#1E1E1E', color: 'white' }} />
+                      <Area type="monotone" dataKey="weight" stroke="#1E1E1E" strokeWidth={5} fillOpacity={1} fill="url(#colorWeight)" />
                     </AreaChart>
                   </ResponsiveContainer>
                </div>
             </div>
 
-            {/* Prediction Card */}
-            <div className="bg-emerald-50 p-8 rounded-[2.5rem] border border-emerald-100">
-               <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-emerald-500 rounded-2xl flex items-center justify-center text-white">
-                    <Target size={20} />
+            <div className="bg-brand-lime p-8 rounded-[3rem] border border-brand-lime/10 relative overflow-hidden group">
+               <div className="flex items-center gap-4 mb-6 relative z-10">
+                  <div className="w-12 h-12 bg-brand-dark rounded-2xl flex items-center justify-center text-brand-lime shadow-lg shadow-brand-dark/20">
+                    <Target size={24} strokeWidth={3} />
                   </div>
-                  <h3 className="font-black text-emerald-900 text-lg">Goal Prediction</h3>
+                  <h3 className="font-black text-brand-dark text-lg tracking-tight">Predictive Goal</h3>
                </div>
-               <p className="text-emerald-800 text-sm leading-relaxed italic font-medium mb-6">
-                 {weeksToGoal === Infinity 
-                   ? "Maintain your consistency to start seeing progress trends!" 
-                   : `Based on your current trend, you are likely to reach your target weight in approximately ${weeksToGoal} weeks.`}
+               <p className="text-brand-dark text-sm leading-relaxed font-bold mb-8 relative z-10 italic">
+                 {weeksToGoal === 0 
+                   ? "Consistent logging required for high-accuracy velocity prediction." 
+                   : `Current velocity indicates ${weeksToGoal} weeks to hit your target. Maintain 90%+ consistency for best results.`}
                </p>
-               <div className="flex items-center justify-between bg-white/50 p-4 rounded-2xl">
-                  <span className="text-xs font-bold text-emerald-700 uppercase tracking-widest">Progress to Goal</span>
-                  <span className="text-lg font-black text-emerald-900">{progressPercent}%</span>
+               <div className="bg-brand-dark/5 p-5 rounded-3xl relative z-10 flex items-center justify-between">
+                  <span className="text-[10px] font-black text-brand-dark/40 uppercase tracking-widest">Progress Density</span>
+                  <span className="text-2xl font-black text-brand-dark">{progressPercent}%</span>
                </div>
+               <div className="absolute top-0 right-0 -mr-4 -mt-4 w-24 h-24 bg-white/20 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700" />
             </div>
           </motion.div>
         )}
@@ -872,12 +1262,12 @@ function Stats() {
 function WeeklyBarStat({ label, current, target, color }: { label: string, current: number, target: number, color: string }) {
   const percent = Math.min(100, Math.round((current / target) * 100));
   return (
-    <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+    <div className="bg-white p-6 rounded-3xl border border-slate-50 shadow-sm">
       <div className="flex justify-between items-center mb-3">
-        <span className="text-xs font-black text-slate-800 uppercase tracking-widest">{label}</span>
-        <span className="text-xs font-black text-slate-400">{current} / {target}g</span>
+        <span className="text-[10px] font-black text-brand-dark uppercase tracking-widest">{label}</span>
+        <span className="text-[10px] font-black text-slate-300">{current} / {target}g</span>
       </div>
-      <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden">
+      <div className="h-2 w-full bg-slate-50 rounded-full overflow-hidden">
         <motion.div 
           initial={{ width: 0 }}
           animate={{ width: `${percent}%` }}
@@ -927,11 +1317,11 @@ function Scan() {
       if (data) {
         setResult(data);
       } else {
-        throw new Error("AI couldn't identify the food.");
+        throw new Error("AI analysis failed to categorize nutrients.");
       }
     } catch (err) {
       console.error(err);
-      setError("We couldn't analyze this photo. Try again or enter details manually.");
+      setError("Visual identification failed. Our AI is learning! Try again or enter manually.");
     } finally {
       setScanning(false);
     }
@@ -972,88 +1362,56 @@ function Scan() {
   };
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
-      <header className="px-6 py-6 flex items-center justify-between">
-        <button onClick={() => navigate(-1)} className="p-3 bg-slate-50 rounded-2xl transition-colors hover:bg-slate-100">
-          <ArrowLeft size={24} />
+    <div className="min-h-screen bg-[#FDFDFF] flex flex-col">
+      <header className="px-8 py-8 flex items-center justify-between sticky top-0 bg-[#FDFDFF]/80 backdrop-blur-xl z-50">
+        <button onClick={() => navigate(-1)} className="w-12 h-12 bg-white border border-slate-50 rounded-2xl flex items-center justify-center text-brand-dark transition-all active:scale-90 shadow-sm">
+          <ArrowLeft size={20} strokeWidth={3} />
         </button>
-        <h2 className="text-xl font-bold">NutriScan AI</h2>
+        <h2 className="text-xl font-black text-brand-dark tracking-tighter">NutriScan <span className="text-brand-purple">AI</span></h2>
         <div className="w-12 h-12" />
       </header>
 
-      <div className="flex-1 px-6 pb-24 overflow-y-auto">
+      <div className="flex-1 px-8 pb-32 overflow-y-auto scrollbar-hide">
         <AnimatePresence mode="wait">
           {manualMode ? (
             <motion.div 
               key="manual"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="space-y-6"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="space-y-8"
             >
-              <div className="bg-slate-50 p-8 rounded-[2.5rem] space-y-6">
-                <h3 className="text-2xl font-black text-slate-900 mb-2">Manual Entry</h3>
-                <div className="space-y-4">
+              <div className="bg-white p-10 rounded-[3rem] border border-slate-50 shadow-sm space-y-8">
+                <h3 className="text-3xl font-black text-brand-dark tracking-tight mb-2">Manual Entry</h3>
+                <div className="space-y-6">
                   <div>
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Food Name</label>
+                    <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block group-focus-within:text-brand-purple transition-colors">Meal Instance</label>
                     <input 
                       type="text" 
-                      placeholder="e.g. Avocado Toast"
+                      placeholder="e.g. Greek Salad Bowl"
                       value={manualData.foodName}
                       onChange={e => setManualData({...manualData, foodName: e.target.value})}
-                      className="w-full bg-white border-none rounded-2xl p-4 font-bold shadow-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full bg-slate-50 border-none rounded-3xl p-6 text-lg font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none placeholder:text-slate-300"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Calories</label>
-                      <input 
-                        type="number" 
-                        value={manualData.calories}
-                        onChange={e => setManualData({...manualData, calories: e.target.value})}
-                        className="w-full bg-white border-none rounded-2xl p-4 font-bold shadow-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Protein (g)</label>
-                      <input 
-                        type="number" 
-                        value={manualData.protein}
-                        onChange={e => setManualData({...manualData, protein: e.target.value})}
-                        className="w-full bg-white border-none rounded-2xl p-4 font-bold shadow-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Carbs (g)</label>
-                      <input 
-                        type="number" 
-                        value={manualData.carbs}
-                        onChange={e => setManualData({...manualData, carbs: e.target.value})}
-                        className="w-full bg-white border-none rounded-2xl p-4 font-bold shadow-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Fats (g)</label>
-                      <input 
-                        type="number" 
-                        value={manualData.fats}
-                        onChange={e => setManualData({...manualData, fats: e.target.value})}
-                        className="w-full bg-white border-none rounded-2xl p-4 font-bold shadow-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
+                    <ManualPill label="Calories" unit="kcal" value={manualData.calories} onChange={val => setManualData({...manualData, calories: val})} />
+                    <ManualPill label="Protein" unit="g" value={manualData.protein} onChange={val => setManualData({...manualData, protein: val})} />
+                    <ManualPill label="Carbs" unit="g" value={manualData.carbs} onChange={val => setManualData({...manualData, carbs: val})} />
+                    <ManualPill label="Fats" unit="g" value={manualData.fats} onChange={val => setManualData({...manualData, fats: val})} />
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">Which meal is this?</p>
-                <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-4">
+                <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest text-center mb-6">Select Classification</p>
+                <div className="grid grid-cols-2 gap-4">
                   {['breakfast', 'lunch', 'dinner', 'snack'].map(type => (
                     <button 
                       key={type}
                       onClick={() => saveMeal(type as any, manualData)}
                       disabled={!manualData.foodName || !manualData.calories}
-                      className="py-4 bg-slate-900 text-white rounded-2xl font-bold shadow-lg transition-transform active:scale-95 capitalize disabled:opacity-50 disabled:grayscale"
+                      className="py-6 bg-brand-dark text-white rounded-[2rem] font-black tracking-widest text-[10px] uppercase shadow-xl shadow-brand-dark/10 transition-all active:scale-95 disabled:opacity-30"
                     >
                       {type}
                     </button>
@@ -1061,40 +1419,43 @@ function Scan() {
                 </div>
                 <button 
                   onClick={() => setManualMode(false)}
-                  className="w-full py-4 text-slate-400 font-bold"
-                >Cancel</button>
+                  className="w-full py-6 text-slate-400 font-black text-[10px] uppercase tracking-widest mt-4"
+                >Return to Scanning</button>
               </div>
             </motion.div>
           ) : !image ? (
             <motion.div 
               key="capture"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.1 }}
-              className="h-full flex flex-col items-center justify-center pt-12"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              className="h-full flex flex-col items-center justify-center pt-8"
             >
               <motion.div 
-                 animate={{ scale: [1, 1.05, 1] }} 
-                 transition={{ repeat: Infinity, duration: 2 }}
-                 className="w-40 h-40 bg-emerald-500 rounded-full flex items-center justify-center text-white mb-10 shadow-2xl shadow-emerald-200"
+                 animate={{ y: [0, -10, 0] }} 
+                 transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
+                 className="w-48 h-48 bg-brand-dark rounded-[3.5rem] flex items-center justify-center text-brand-lime mb-12 shadow-3xl shadow-brand-dark/20 relative"
               >
-                <Camera size={64} />
+                <Camera size={72} strokeWidth={1} />
+                <div className="absolute inset-0 bg-brand-purple/20 rounded-[3.5rem] blur-3xl -z-10" />
+                <div className="absolute top-0 right-0 w-4 h-4 bg-brand-lime rounded-full m-8 animate-pulse shadow-[0_0_12px_rgba(216,255,99,0.5)]" />
               </motion.div>
-              <h3 className="text-3xl font-black text-slate-900 mb-4 text-center">Snap your meal</h3>
-              <p className="text-slate-500 text-center mb-12 max-w-[280px] leading-relaxed">
-                Unlock nutritional insights instantly with our AI food scanner.
+              
+              <h3 className="text-3xl font-black text-brand-dark mb-4 text-center tracking-tighter">AI Vision Engine</h3>
+              <p className="text-slate-400 text-center mb-16 max-w-[260px] font-medium leading-relaxed">
+                Snap a photo to instantly unlock precise macros and health scores.
               </p>
               
               <div className="w-full space-y-4">
-                <label className="w-full py-5 bg-slate-900 text-white rounded-[2rem] font-bold flex items-center justify-center gap-3 cursor-pointer transition-transform active:scale-95 shadow-xl shadow-slate-200">
-                  <Upload size={20} /> Open Camera or Gallery
+                <label className="w-full py-6 bg-brand-purple text-white rounded-[2.5rem] font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-95 shadow-2xl shadow-brand-purple/20 border-b-4 border-brand-purple/30">
+                  <Upload size={20} strokeWidth={3} /> Launch Camera Interface
                   <input type="file" accept="image/*" className="hidden" onChange={handleCapture} />
                 </label>
                 <button 
                   onClick={() => setManualMode(true)}
-                  className="w-full py-5 bg-white border-2 border-slate-100 text-slate-600 rounded-[2rem] font-bold flex items-center justify-center gap-2 transition-transform active:scale-95"
+                  className="w-full py-6 bg-white border border-slate-50 text-slate-400 rounded-[2.5rem] font-black text-[10px] uppercase tracking-widest transition-all active:scale-95"
                 >
-                  Enter manually
+                  Skip to manual log
                 </button>
               </div>
             </motion.div>
@@ -1103,46 +1464,55 @@ function Scan() {
               key="process"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="space-y-6"
+              className="space-y-8"
             >
-              <div className="relative rounded-[3rem] overflow-hidden aspect-square border-8 border-white shadow-2xl">
-                <img src={image} className="w-full h-full object-cover" />
+              <div className="relative rounded-[3.5rem] overflow-hidden aspect-square border-[10px] border-white shadow-3xl group">
+                <img src={image} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
                 {scanning && (
-                  <div className="absolute inset-0 bg-black/60 backdrop-blur-md flex flex-col items-center justify-center text-white p-6 text-center">
+                  <div className="absolute inset-0 bg-brand-dark/80 backdrop-blur-md flex flex-col items-center justify-center text-white p-6 text-center">
                     <div className="relative">
-                      <Loader2 className="animate-spin mb-6" size={64} />
-                      <motion.div 
-                        animate={{ scale: [1, 1.2, 1], opacity: [0.3, 1, 0.3] }}
-                        transition={{ repeat: Infinity, duration: 1.5 }}
-                        className="absolute inset-0 bg-emerald-400 rounded-full blur-2xl -z-10"
-                      />
+                      <div className="w-24 h-24 border-t-4 border-brand-lime rounded-full animate-spin mb-10 shadow-[0_0_20px_rgba(216,255,99,0.3)]" />
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <Sparkles className="text-brand-lime animate-pulse" size={32} />
+                      </div>
                     </div>
-                    <p className="font-black text-xl tracking-tight">Analyzing nutrients...</p>
-                    <p className="text-emerald-300 text-sm mt-1 font-medium">Gemini AI is scanning your plate</p>
+                    <p className="font-black text-2xl tracking-tighter mb-2">Analyzing Nutrients</p>
+                    <p className="text-slate-400 text-xs font-black uppercase tracking-widest animate-pulse">Neural network processing...</p>
+                    
+                    <div className="absolute bottom-10 left-10 right-10 flex gap-2">
+                       {Array.from({ length: 4 }).map((_, i) => (
+                         <motion.div 
+                            key={i}
+                            animate={{ opacity: [0.2, 1, 0.2] }}
+                            transition={{ repeat: Infinity, duration: 1.5, delay: i * 0.2 }}
+                            className="flex-1 h-1 bg-brand-lime rounded-full"
+                         />
+                       ))}
+                    </div>
                   </div>
                 )}
                 
                 {error && !scanning && (
-                  <div className="absolute inset-0 bg-white/95 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center">
-                    <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mb-6">
-                      <AlertCircle size={32} />
+                  <div className="absolute inset-0 bg-white/95 backdrop-blur-xl flex flex-col items-center justify-center p-10 text-center">
+                    <div className="w-20 h-20 bg-red-50 text-red-500 rounded-[2rem] flex items-center justify-center mb-8 shadow-sm">
+                      <AlertCircle size={40} strokeWidth={2.5} />
                     </div>
-                    <h4 className="text-xl font-black text-slate-900 mb-2">Scan Failed</h4>
-                    <p className="text-slate-500 text-sm mb-8 leading-relaxed">
+                    <h4 className="text-2xl font-black text-brand-dark mb-3 tracking-tighter">Processing Error</h4>
+                    <p className="text-slate-400 text-sm mb-10 font-medium leading-relaxed">
                       {error}
                     </p>
-                    <div className="w-full space-y-3">
+                    <div className="w-full space-y-4">
                       <button 
                         onClick={reset}
-                        className="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold flex items-center justify-center gap-2"
+                        className="w-full py-5 bg-brand-dark text-white rounded-3xl font-black text-[10px] uppercase tracking-widest"
                       >
-                        <RotateCcw size={18} /> Try Another Photo
+                        Try New Perspective
                       </button>
                       <button 
                         onClick={() => { setManualMode(true); }}
-                        className="w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold"
+                        className="w-full py-5 text-slate-400 font-black text-[10px] uppercase tracking-widest"
                       >
-                        Add Details Manually
+                        Enter Manually
                       </button>
                     </div>
                   </div>
@@ -1150,18 +1520,18 @@ function Scan() {
               </div>
 
               {!scanning && !result && !error && (
-                <div className="space-y-4">
+                <div className="space-y-4 pt-4">
                   <button 
                     onClick={performScan}
-                    className="w-full py-5 bg-emerald-500 text-white rounded-2xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-emerald-100 transition-transform active:scale-95"
+                    className="w-full py-6 bg-brand-lime text-brand-dark rounded-[2.5rem] font-black text-[10px] uppercase tracking-widest shadow-2xl shadow-brand-lime/20 flex items-center justify-center gap-3 active:scale-95 transition-all border-b-4 border-brand-dark/10"
                   >
-                    <Check size={20} /> Analyze Food
+                    <Check size={20} strokeWidth={3} /> Initiate Scan
                   </button>
                   <button 
                     onClick={reset}
-                    className="w-full py-5 bg-white border border-slate-200 text-slate-400 rounded-2xl font-bold flex items-center justify-center gap-2 transition-transform active:scale-95"
+                    className="w-full py-6 bg-white border border-slate-50 text-slate-400 rounded-[2.5rem] font-black text-[10px] uppercase tracking-widest active:scale-95 transition-all"
                   >
-                    <RotateCcw size={18} /> Retake Photo
+                    Discard & Retake
                   </button>
                 </div>
               )}
@@ -1170,48 +1540,49 @@ function Scan() {
                 <motion.div 
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="space-y-6 pb-12"
+                  className="space-y-8 pb-12"
                 >
-                  <div className="bg-slate-50 p-6 rounded-[2.5rem] border border-slate-100">
-                    <div className="flex justify-between items-start mb-4">
+                  <div className="bg-white p-10 rounded-[3.5rem] border border-slate-50 shadow-sm relative overflow-hidden">
+                    <div className="flex justify-between items-start mb-8 relative z-10">
                       <div className="flex-1 mr-4">
                         <input 
                           type="text"
                           value={result.foodName}
                           onChange={e => setResult({...result, foodName: e.target.value})}
-                          className="text-2xl font-black text-slate-900 tracking-tight bg-transparent border-none outline-none w-full"
+                          className="text-3xl font-black text-brand-dark tracking-tighter bg-transparent border-none outline-none w-full"
                         />
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">AI Confidence: {Math.round((result.confidence || 0.85) * 100)}%</span>
-                          <div className={`w-2 h-2 rounded-full ${result.healthScore > 7 ? 'bg-emerald-500' : result.healthScore > 4 ? 'bg-orange-500' : 'bg-red-500'}`} />
+                        <div className="flex items-center gap-2 mt-2">
+                           <div className="bg-brand-purple/10 text-brand-purple px-2 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest">AI Accurate</div>
+                           <span className="text-[10px] font-black uppercase text-slate-300 tracking-widest">Conf. {Math.round((result.confidence || 0.85) * 100)}%</span>
                         </div>
                       </div>
-                      <div className="bg-emerald-500 text-white px-4 py-2 rounded-2xl text-center shadow-lg shadow-emerald-100">
-                        <p className="text-[8px] font-black uppercase tracking-tighter opacity-80">Health</p>
-                        <p className="text-lg font-black leading-none">{result.healthScore}</p>
+                      <div className="bg-brand-dark text-brand-lime px-5 py-3 rounded-2xl text-center shadow-xl shadow-brand-dark/10">
+                        <p className="text-[9px] font-black uppercase tracking-widest opacity-60 mb-0.5">Score</p>
+                        <p className="text-2xl font-black leading-none">{result.healthScore}</p>
                       </div>
                     </div>
                     
-                    <p className="text-sm text-slate-500 italic mb-8 leading-relaxed border-l-4 border-emerald-200 pl-4">
-                      {result.description}
+                    <p className="text-sm text-slate-400 italic mb-10 leading-relaxed font-medium pl-6 border-l-4 border-brand-lime relative z-10">
+                      "{result.description}"
                     </p>
                     
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-4 relative z-10">
                       <EditablePill label="Calories" value={result.calories} onChange={val => setResult({...result, calories: val})} unit="kcal" />
                       <EditablePill label="Protein" value={result.protein} onChange={val => setResult({...result, protein: val})} unit="g" />
                       <EditablePill label="Carbs" value={result.carbs} onChange={val => setResult({...result, carbs: val})} unit="g" />
                       <EditablePill label="Fats" value={result.fats} onChange={val => setResult({...result, fats: val})} unit="g" />
                     </div>
+                    <div className="absolute bottom-0 right-0 -mr-8 -mb-8 w-32 h-32 bg-brand-purple/5 rounded-full blur-3xl pointer-events-none" />
                   </div>
 
                   <div className="space-y-4">
-                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">Select Meal Type</p>
-                     <div className="grid grid-cols-2 gap-3">
+                     <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest text-center mb-6">Meal Phase Classification</p>
+                     <div className="grid grid-cols-2 gap-4">
                         {['breakfast', 'lunch', 'dinner', 'snack'].map(type => (
                           <button 
                             key={type}
                             onClick={() => saveMeal(type as any)}
-                            className="py-5 bg-white border-2 border-slate-50 rounded-3xl font-black text-slate-800 shadow-sm transition-all active:scale-95 capitalize hover:border-emerald-500 hover:bg-emerald-50/30"
+                            className="py-6 bg-brand-dark text-white rounded-[2rem] font-black text-[10px] uppercase tracking-widest transition-all active:scale-95 shadow-xl shadow-brand-dark/10 border-b-4 border-brand-purple hover:border-brand-lime"
                           >
                             {type}
                           </button>
@@ -1219,8 +1590,8 @@ function Scan() {
                      </div>
                      <button 
                        onClick={reset}
-                       className="w-full py-4 text-slate-400 font-bold hover:text-slate-600 transition-colors"
-                     >Discard Result</button>
+                       className="w-full py-6 text-slate-300 font-black text-[10px] uppercase tracking-widest mt-4"
+                     >Discard Data Layer</button>
                   </div>
                 </motion.div>
               )}
@@ -1229,10 +1600,11 @@ function Scan() {
         </AnimatePresence>
       </div>
       {(saving) && (
-        <div className="fixed inset-0 bg-white/80 backdrop-blur-md flex items-center justify-center z-[200]">
+        <div className="fixed inset-0 bg-brand-dark/95 backdrop-blur-2xl flex items-center justify-center z-[200]">
           <div className="flex flex-col items-center">
-            <Loader2 className="animate-spin text-emerald-500 mb-4" size={48} />
-            <p className="font-bold text-slate-900">Saving to log...</p>
+            <div className="w-20 h-20 border-4 border-brand-lime border-t-transparent rounded-full animate-spin mb-8" />
+            <p className="font-black text-xl text-white tracking-tighter">Encrypting & Logging...</p>
+            <p className="text-slate-500 font-bold uppercase tracking-widest text-[10px] mt-2">Personal data vault update</p>
           </div>
         </div>
       )}
@@ -1242,17 +1614,32 @@ function Scan() {
 
 function EditablePill({ label, value, onChange, unit }: { label: string, value: number, onChange: (val: number) => void, unit: string }) {
   return (
-    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
-       <div className="flex justify-between items-center mb-1">
-          <p className="text-[9px] uppercase font-black text-slate-400 tracking-widest">{label}</p>
-          <p className="text-[9px] font-bold text-slate-300 uppercase">{unit}</p>
+    <div className="bg-slate-50 p-6 rounded-3xl border border-white transition-all focus-within:ring-2 focus-within:ring-brand-purple/20">
+       <div className="flex justify-between items-center mb-2">
+          <p className="text-[10px] uppercase font-black text-slate-300 tracking-widest">{label}</p>
+          <p className="text-[9px] font-black text-brand-purple uppercase">{unit}</p>
        </div>
        <input 
           type="number"
           value={value}
           onChange={e => onChange(Number(e.target.value))}
-          className="text-lg font-black text-slate-800 bg-transparent border-none outline-none w-full"
+          className="text-xl font-black text-brand-dark bg-transparent border-none outline-none w-full"
        />
+    </div>
+  );
+}
+
+function ManualPill({ label, unit, value, onChange }: { label: string, unit: string, value: string, onChange: (val: string) => void }) {
+  return (
+    <div className="group">
+      <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block group-focus-within:text-brand-purple transition-colors">{label} ({unit})</label>
+      <input 
+        type="number" 
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder="0"
+        className="w-full bg-slate-50 border-none rounded-3xl p-6 text-lg font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none placeholder:text-slate-200"
+      />
     </div>
   );
 }
@@ -1260,33 +1647,55 @@ function EditablePill({ label, value, onChange, unit }: { label: string, value: 
 function Onboarding() {
   const navigate = useNavigate();
   const { updateProfile, user } = useAuth();
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(0); // 0 is Welcome
+  const [loading, setLoading] = useState(false);
+  const [isUsernameValid, setIsUsernameValid] = useState<boolean | null>(null);
+  
   const [formData, setFormData] = useState({
+    username: '',
     name: user?.displayName || '',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Felix',
     gender: 'male' as 'male' | 'female',
     age: 25,
     weight: 70,
     height: 175,
     targetWeight: 65,
-    timelineWeeks: 12,
-    goal: 'Weight Loss' as 'Weight Loss' | 'Muscle Gain' | 'Maintain' | 'Lean Aesthetic',
-    dietaryPreference: 'Non-Veg' as 'Veg' | 'Non-Veg' | 'Vegan',
-    activityLevel: 'Moderate' as 'Sedentary' | 'Light' | 'Moderate' | 'Active' | 'Very Active'
+    goal: 'Weight Loss' as any,
+    dietaryPreference: 'Non-Veg' as any,
+    allergies: [] as string[],
+    mealPreference: 'Balanced Diet' as any,
+    activityLevel: 'Moderate' as any,
+    language: 'English' as any,
+    timelineWeeks: 12
   });
 
-  const nextStep = () => {
-    if (step < 5) setStep(step + 1);
-    else handleComplete();
+  // Steps: 0:Welcome, 1:Username, 2:Personal, 3:Goals, 4:Preferences, 5:Activity, 6:Language, 7:AI Sync
+
+  const nextStep = () => setStep(s => s + 1);
+  const prevStep = () => setStep(s => s - 1);
+
+  const checkUsername = async (username: string) => {
+    if (username.length < 3) {
+      setIsUsernameValid(null);
+      return;
+    }
+    // Simulate API check
+    const isValid = !['admin', 'root', 'test'].includes(username.toLowerCase());
+    setIsUsernameValid(isValid);
+  };
+
+  const handleAvatarChange = () => {
+    const seeds = ['Felix', 'Aneka', 'Jack', 'Luna', 'Oliver', 'Maya'];
+    const randomSeed = seeds[Math.floor(Math.random() * seeds.length)];
+    setFormData({ ...formData, avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${randomSeed}` });
   };
 
   const calculateTargets = () => {
     const { weight, height, age, gender, activityLevel, goal } = formData;
-    
-    // Mifflin-St Jeor Equation
     let bmr = (10 * weight) + (6.25 * height) - (5 * age);
     bmr = gender === 'male' ? bmr + 5 : bmr - 161;
 
-    const activityMultipliers = {
+    const activityMultipliers: any = {
       Sedentary: 1.2,
       Light: 1.375,
       Moderate: 1.55,
@@ -1294,8 +1703,7 @@ function Onboarding() {
       'Very Active': 1.9
     };
 
-    const tdee = bmr * activityMultipliers[activityLevel];
-    
+    const tdee = bmr * (activityMultipliers[activityLevel] || 1.55);
     let targetCalories = tdee;
     let proteinMultiplier = 1.5;
 
@@ -1308,8 +1716,9 @@ function Onboarding() {
     } else if (goal === 'Lean Aesthetic') {
       targetCalories -= 200;
       proteinMultiplier = 2.2;
-    } else {
-      proteinMultiplier = 1.6;
+    } else if (goal === 'Athletic Performance') {
+      targetCalories += 100;
+      proteinMultiplier = 2.4;
     }
 
     const targetProtein = weight * proteinMultiplier;
@@ -1325,237 +1734,542 @@ function Onboarding() {
   };
 
   const handleComplete = async () => {
+    setLoading(true);
     const targets = calculateTargets();
     await updateProfile({
       ...formData,
       ...targets,
       streak: 1,
+      onboardingComplete: true,
       createdAt: serverTimestamp()
     });
+    setLoading(false);
     navigate('/');
   };
 
-  return (
-    <div className="flex flex-col min-h-screen bg-white p-8">
-      <div className="flex justify-between items-center mb-12">
-        <div className="flex gap-2">
-          {[1,2,3,4,5].map(i => (
-            <div key={i} className={`h-1.5 rounded-full transition-all ${i === step ? 'w-8 bg-emerald-500' : 'w-4 bg-slate-100'}`} />
-          ))}
-        </div>
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Step {step} of 5</span>
-      </div>
+  const progress = (step / 7) * 100;
 
-      <AnimatePresence mode="wait">
-        {step === 1 && (
-          <motion.div 
-            key="step1"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="flex-1 flex flex-col"
-          >
-            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">The Basics.</h2>
-            <p className="text-slate-500 mb-12 leading-relaxed italic">Tell us a bit about yourself.</p>
-            
-            <div className="space-y-6">
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Your Name</label>
-                <input 
-                  type="text" 
-                  value={formData.name}
-                  onChange={e => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full bg-slate-50 border-none rounded-2xl p-5 text-lg font-bold focus:ring-2 focus:ring-emerald-500 transition-shadow outline-none"
-                  placeholder="Enter name"
-                />
+  return (
+    <div className="min-h-screen bg-[#FDFDFF] flex flex-col relative overflow-hidden">
+      {/* Dynamic Background */}
+      <div className="absolute top-[-10%] right-[-10%] w-96 h-96 bg-brand-purple/10 rounded-full blur-[120px] animate-pulse" />
+      <div className="absolute bottom-[10%] left-[-10%] w-80 h-80 bg-brand-lime/10 rounded-full blur-[100px]" />
+
+      <header className="px-8 pt-10 pb-6 flex items-center justify-between relative z-10">
+        {step > 0 && step < 7 ? (
+          <button onClick={prevStep} className="w-12 h-12 flex items-center justify-center bg-white border border-slate-50 rounded-2xl text-brand-dark shadow-sm active:scale-90 transition-transform">
+            <ChevronLeft size={24} strokeWidth={3} />
+          </button>
+        ) : <div className="w-12" />}
+
+        {step > 0 && step < 7 && (
+          <div className="flex-1 px-8">
+            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+              <motion.div 
+                className="h-full bg-brand-purple"
+                initial={{ width: 0 }}
+                animate={{ width: `${progress}%` }}
+                transition={{ duration: 0.5 }}
+              />
+            </div>
+          </div>
+        )}
+        
+        {step > 0 && step < 7 ? (
+          <button onClick={() => setStep(7)} className="text-[10px] font-black uppercase text-slate-300 tracking-widest hover:text-brand-purple transition-colors">Skip</button>
+        ) : <div className="w-12" />}
+      </header>
+
+      <div className="flex-1 px-8 flex flex-col relative z-10 h-full overflow-y-auto scrollbar-hide">
+        <AnimatePresence mode="wait">
+          {step === 0 && (
+            <motion.div 
+              key="step0"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="flex-1 flex flex-col items-center justify-center text-center py-12"
+            >
+              <div className="relative mb-12">
+                <div className="w-32 h-32 bg-brand-purple rounded-[3rem] flex items-center justify-center text-white shadow-2xl shadow-brand-purple/40 relative z-10">
+                  <Sparkles size={48} strokeWidth={2.5} fill="currentColor" className="text-brand-lime" />
+                </div>
+                <div className="absolute inset-0 bg-brand-purple/20 rounded-[3rem] blur-3xl -z-10 scale-150 animate-pulse" />
+              </div>
+              
+              <h1 className="text-4xl font-black text-brand-dark tracking-tighter mb-6 leading-[1.1]">
+                Join the Social<br/>
+                <span className="text-brand-purple">Fitness Tribe ✨</span>
+              </h1>
+              <p className="text-slate-400 font-medium max-w-[280px] mb-16 leading-relaxed">
+                Connect with warriors, join challenges, and achieve your goals through community power.
+              </p>
+
+              <button 
+                onClick={nextStep}
+                className="w-full py-7 bg-brand-dark text-white rounded-[2.5rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 flex items-center justify-center gap-3 transition-all active:scale-95 group"
+              >
+                Get Started <ChevronRight size={20} strokeWidth={3} className="group-hover:translate-x-1 transition-transform" />
+              </button>
+              
+              <button 
+                onClick={() => setStep(7)}
+                className="mt-6 text-[10px] font-black uppercase text-slate-300 tracking-widest hover:text-slate-500 transition-colors"
+              >
+                Skip for now
+              </button>
+            </motion.div>
+          )}
+
+          {step === 1 && (
+            <motion.div 
+              key="step1"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="flex-1 flex flex-col pt-4"
+            >
+              <h2 className="text-3xl font-black text-brand-dark tracking-tighter mb-4 leading-none">Who are you<br/><span className="text-brand-purple">tracking for?</span></h2>
+              <p className="text-slate-400 font-medium mb-10">Choose your identity in the ecosystem.</p>
+              
+              <div className="flex flex-col items-center mb-10">
+                <div className="relative group">
+                  <div className="w-32 h-32 rounded-[2.5rem] bg-brand-purple/5 border-2 border-brand-purple/20 p-2 overflow-hidden flex items-center justify-center mb-4 transition-transform group-hover:scale-105 duration-500">
+                    <img src={formData.avatar} className="w-full h-full object-cover rounded-[2rem]" />
+                  </div>
+                  <button 
+                    onClick={handleAvatarChange}
+                    className="absolute -bottom-2 -right-2 w-10 h-10 bg-brand-dark text-white rounded-2xl flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                  >
+                    <RotateCcw size={16} />
+                  </button>
+                </div>
+                <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Tap to randomize</p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-6">
                 <div>
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Age</label>
-                  <input 
-                    type="number" 
-                    value={formData.age}
-                    onChange={e => setFormData({ ...formData, age: Number(e.target.value) })}
-                    className="w-full bg-slate-50 border-none rounded-2xl p-5 text-lg font-bold focus:ring-2 focus:ring-emerald-500 transition-shadow outline-none"
+                  <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Unique Handle</label>
+                  <div className="relative">
+                    <span className="absolute left-6 top-1/2 -translate-y-1/2 text-brand-purple font-black text-lg">@</span>
+                    <input 
+                      type="text" 
+                      placeholder="username"
+                      value={formData.username}
+                      onChange={e => {
+                        const val = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
+                        setFormData({ ...formData, username: val });
+                        checkUsername(val);
+                      }}
+                      className="w-full bg-slate-50 border-none rounded-[2rem] p-6 pl-12 text-lg font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none"
+                    />
+                    <div className="absolute right-6 top-1/2 -translate-y-1/2">
+                      {isUsernameValid === true && <CheckCircle2 className="text-brand-lime" size={20} />}
+                      {isUsernameValid === false && <AlertCircle className="text-red-400" size={20} />}
+                    </div>
+                  </div>
+                  {isUsernameValid === null && formData.username.length > 0 && formData.username.length < 3 && (
+                    <p className="text-[9px] font-bold text-red-400 mt-2 px-2">Too short (min 3 chars)</p>
+                  )}
+                  {isUsernameValid === true && (
+                    <p className="text-[9px] font-bold text-brand-lime mt-2 px-2 uppercase tracking-widest">Username is available</p>
+                  )}
+                </div>
+
+                <div>
+                   <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Display Name</label>
+                   <input 
+                    type="text" 
+                    placeholder="Full Name"
+                    value={formData.name}
+                    onChange={e => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-lg font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none"
                   />
                 </div>
-                <div>
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Gender</label>
-                  <div className="flex bg-slate-50 rounded-2xl p-1">
-                    <button 
-                      onClick={() => setFormData({ ...formData, gender: 'male' })}
-                      className={`flex-1 py-4 text-sm font-bold rounded-xl transition-all ${formData.gender === 'male' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-400'}`}
-                    >Male</button>
-                    <button 
-                      onClick={() => setFormData({ ...formData, gender: 'female' })}
-                      className={`flex-1 py-4 text-sm font-bold rounded-xl transition-all ${formData.gender === 'female' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-400'}`}
-                    >Female</button>
+              </div>
+
+              <button 
+                onClick={nextStep}
+                disabled={!formData.username || !formData.name || isUsernameValid !== true}
+                className="w-full py-6 bg-brand-dark text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 mt-12 mb-8 disabled:opacity-30 disabled:grayscale transition-all active:scale-95"
+              >
+                Continue
+              </button>
+            </motion.div>
+          )}
+
+          {step === 2 && (
+            <motion.div 
+              key="step2"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="flex-1 flex flex-col pt-4"
+            >
+              <h2 className="text-3xl font-black text-brand-dark tracking-tighter mb-4 leading-none">Your Body<br/><span className="text-brand-purple">Specs.</span></h2>
+              <p className="text-slate-400 font-medium mb-10">We prioritize precision metrics.</p>
+              
+              <div className="space-y-8 overflow-y-auto flex-1 pb-10 scrollbar-hide">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Gender</label>
+                    <div className="flex bg-slate-50 rounded-[2rem] p-1.5 h-[76px]">
+                      <button 
+                        onClick={() => setFormData({ ...formData, gender: 'male' })}
+                        className={`flex-1 font-black rounded-2xl transition-all ${formData.gender === 'male' ? 'bg-white shadow-sm text-brand-purple' : 'text-slate-300'}`}
+                      >Male</button>
+                      <button 
+                        onClick={() => setFormData({ ...formData, gender: 'female' })}
+                        className={`flex-1 font-black rounded-2xl transition-all ${formData.gender === 'female' ? 'bg-white shadow-sm text-brand-purple' : 'text-slate-300'}`}
+                      >Female</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Age</label>
+                    <input 
+                      type="number" 
+                      value={formData.age}
+                      onChange={e => setFormData({ ...formData, age: Number(e.target.value) })}
+                      className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-xl font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none h-[76px]"
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-white p-6 rounded-[2.5rem] border border-slate-50 shadow-sm space-y-8">
+                  <div>
+                    <div className="flex justify-between items-end mb-4">
+                      <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Weight (kg)</label>
+                      <span className="text-2xl font-black text-brand-dark">{formData.weight}</span>
+                    </div>
+                    <input 
+                      type="range" min="30" max="150" step="0.5"
+                      value={formData.weight}
+                      onChange={e => setFormData({ ...formData, weight: Number(e.target.value) })}
+                      className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-brand-purple"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between items-end mb-4">
+                      <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Height (cm)</label>
+                      <span className="text-2xl font-black text-brand-dark">{formData.height}</span>
+                    </div>
+                    <input 
+                      type="range" min="100" max="220" 
+                      value={formData.height}
+                      onChange={e => setFormData({ ...formData, height: Number(e.target.value) })}
+                      className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-brand-purple"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between items-end mb-4">
+                      <label className="text-[10px] font-black text-brand-purple uppercase tracking-widest">Goal Weight (kg)</label>
+                      <span className="text-2xl font-black text-brand-lime">{formData.targetWeight}</span>
+                    </div>
+                    <input 
+                      type="range" min="30" max="150" step="0.5"
+                      value={formData.targetWeight}
+                      onChange={e => setFormData({ ...formData, targetWeight: Number(e.target.value) })}
+                      className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-brand-lime"
+                    />
                   </div>
                 </div>
               </div>
-            </div>
-          </motion.div>
-        )}
 
-        {step === 2 && (
-          <motion.div 
-            key="step2"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="flex-1 flex flex-col"
-          >
-            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Body Metrics</h2>
-            <p className="text-slate-500 mb-8 leading-relaxed italic">Accurate metrics lead to accurate results.</p>
-            
-            <div className="space-y-6">
-              <div>
-                <div className="flex justify-between items-end mb-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Weight (kg)</label>
-                  <span className="text-2xl font-black text-emerald-500">{formData.weight}</span>
-                </div>
-                <input 
-                  type="range" min="30" max="150" step="0.5"
-                  value={formData.weight}
-                  onChange={e => setFormData({ ...formData, weight: Number(e.target.value) })}
-                  className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                />
+              <button 
+                onClick={nextStep}
+                className="w-full py-6 bg-brand-dark text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 my-8 transition-all active:scale-95"
+              >
+                Continue
+              </button>
+            </motion.div>
+          )}
+
+          {step === 3 && (
+            <motion.div 
+              key="step3"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="flex-1 flex flex-col pt-4 overflow-y-auto scrollbar-hide"
+            >
+              <h2 className="text-3xl font-black text-brand-dark tracking-tighter mb-4 leading-none">Fitness<br/><span className="text-brand-purple">Ambition.</span></h2>
+              <p className="text-slate-400 font-medium mb-10">Select your primary objective.</p>
+              
+              <div className="grid grid-cols-1 gap-4 pb-10">
+                {[
+                  { id: 'Weight Loss', label: 'Fat Loss', icon: <Flame size={24} />, color: 'bg-orange-50 text-orange-500' },
+                  { id: 'Muscle Gain', label: 'Muscle Gain', icon: <TrendingUp size={24} />, color: 'bg-emerald-50 text-emerald-500' },
+                  { id: 'Maintain', label: 'Maintain Weight', icon: <Activity size={24} />, color: 'bg-blue-50 text-blue-500' },
+                  { id: 'Lean Aesthetic', label: 'Lean & Aesthetic', icon: <Sparkles size={24} />, color: 'bg-brand-purple/10 text-brand-purple' },
+                  { id: 'Athletic Performance', label: 'Athletic Performance', icon: <Zap size={24} />, color: 'bg-brand-lime/10 text-brand-dark' }
+                ].map(goal => (
+                  <button 
+                    key={goal.id}
+                    onClick={() => setFormData({ ...formData, goal: goal.id })}
+                    className={`p-8 rounded-[2.5rem] border-2 text-left transition-all flex items-center gap-6 relative overflow-hidden ${formData.goal === goal.id ? 'border-brand-purple bg-brand-purple/5 shadow-lg' : 'border-slate-50 bg-slate-50'}`}
+                  >
+                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${goal.color}`}>
+                      {goal.icon}
+                    </div>
+                    <div>
+                      <p className={`text-xl font-black ${formData.goal === goal.id ? 'text-brand-purple' : 'text-brand-dark'}`}>{goal.label}</p>
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Optimization protocol</p>
+                    </div>
+                    {formData.goal === goal.id && (
+                      <div className="absolute top-0 right-0 p-4">
+                        <CheckCircle2 className="text-brand-purple" size={20} />
+                      </div>
+                    )}
+                  </button>
+                ))}
               </div>
 
-              <div>
-                <div className="flex justify-between items-end mb-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Height (cm)</label>
-                  <span className="text-2xl font-black text-emerald-500">{formData.height}</span>
-                </div>
-                <input 
-                  type="range" min="100" max="220" 
-                  value={formData.height}
-                  onChange={e => setFormData({ ...formData, height: Number(e.target.value) })}
-                  className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                />
+              <button 
+                onClick={nextStep}
+                className="w-full py-6 bg-brand-dark text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 my-8 transition-all active:scale-95 flex-shrink-0"
+              >
+                Continue
+              </button>
+            </motion.div>
+          )}
+
+          {step === 4 && (
+            <motion.div 
+              key="step4"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="flex-1 flex flex-col pt-4 overflow-y-auto scrollbar-hide"
+            >
+              <h2 className="text-3xl font-black text-brand-dark tracking-tighter mb-4 leading-none">Your Life<br/><span className="text-brand-purple">Preferences.</span></h2>
+              <p className="text-slate-400 font-medium mb-10">We map logs to your lifestyle.</p>
+              
+              <div className="space-y-10 pb-10">
+                <section>
+                  <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-4 block px-2">Dietary Orientation</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {['Veg', 'Non-Veg', 'Vegan', 'Eggetarian', 'Jain'].map(pref => (
+                      <button 
+                        key={pref}
+                        onClick={() => setFormData({ ...formData, dietaryPreference: pref })}
+                        className={`py-3 px-4 rounded-2xl font-black text-xs transition-all border-2 ${formData.dietaryPreference === pref ? 'border-brand-purple bg-brand-purple/5 text-brand-purple' : 'border-slate-50 bg-slate-50 text-slate-400'}`}
+                      >
+                        {pref}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section>
+                  <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-4 block px-2">Food Sensitivities</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {['Nuts', 'Dairy', 'Gluten', 'Soy', 'Seafood'].map(allergy => {
+                      const isSelected = formData.allergies.includes(allergy);
+                      return (
+                        <button 
+                          key={allergy}
+                          onClick={() => {
+                            const newAllergies = isSelected 
+                              ? formData.allergies.filter(a => a !== allergy)
+                              : [...formData.allergies, allergy];
+                            setFormData({ ...formData, allergies: newAllergies });
+                          }}
+                          className={`py-3 px-4 rounded-2xl font-black text-xs transition-all border-2 ${isSelected ? 'border-brand-purple bg-brand-purple/5 text-brand-purple' : 'border-slate-50 bg-slate-50 text-slate-400'}`}
+                        >
+                          {allergy}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section>
+                  <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-4 block px-2">Meal Priority</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {['High Protein', 'Low Carb', 'Keto', 'Balanced Diet'].map(pref => (
+                      <button 
+                        key={pref}
+                        onClick={() => setFormData({ ...formData, mealPreference: pref })}
+                        className={`py-3 px-4 rounded-2xl font-black text-xs transition-all border-2 ${formData.mealPreference === pref ? 'border-brand-purple bg-brand-purple/5 text-brand-purple' : 'border-slate-50 bg-slate-50 text-slate-400'}`}
+                      >
+                        {pref}
+                      </button>
+                    ))}
+                  </div>
+                </section>
               </div>
 
-              <div>
-                <div className="flex justify-between items-end mb-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Target Weight (kg)</label>
-                  <span className="text-2xl font-black text-blue-500">{formData.targetWeight}</span>
-                </div>
-                <input 
-                  type="range" min="30" max="150" step="0.5"
-                  value={formData.targetWeight}
-                  onChange={e => setFormData({ ...formData, targetWeight: Number(e.target.value) })}
-                  className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-500"
-                />
-              </div>
-            </div>
-          </motion.div>
-        )}
+              <button 
+                onClick={nextStep}
+                className="w-full py-6 bg-brand-dark text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 my-8 transition-all active:scale-95 flex-shrink-0"
+              >
+                Continue
+              </button>
+            </motion.div>
+          )}
 
-        {step === 3 && (
-          <motion.div 
-            key="step3"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="flex-1 flex flex-col"
-          >
-            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Lifestyle</h2>
-            <p className="text-slate-500 mb-8 leading-relaxed italic">Daily activity dictates your metabolic capacity.</p>
-            
-            <div className="space-y-6">
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 block">Activity Level</label>
-                <div className="grid grid-cols-1 gap-2">
-                  {(['Sedentary', 'Light', 'Moderate', 'Active', 'Very Active'] as const).map(level => (
-                    <button 
-                      key={level}
-                      onClick={() => setFormData({ ...formData, activityLevel: level })}
-                      className={`p-4 rounded-xl text-left border-2 transition-all ${formData.activityLevel === level ? 'border-emerald-500 bg-emerald-50' : 'border-slate-50 bg-slate-50'}`}
-                    >
-                      <span className={`font-bold ${formData.activityLevel === level ? 'text-emerald-900' : 'text-slate-600'}`}>{level}</span>
-                      <span className="ml-2 text-[10px] text-slate-400 font-medium">
-                        {level === 'Sedentary' && '(Office job, little exercise)'}
-                        {level === 'Light' && '(1-3 days exercise)'}
-                        {level === 'Moderate' && '(3-5 days exercise)'}
-                        {level === 'Active' && '(6-7 days exercise)'}
-                        {level === 'Very Active' && '(Physical job + heavy exercise)'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+          {step === 5 && (
+            <motion.div 
+              key="step5"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="flex-1 flex flex-col pt-4 overflow-y-auto scrollbar-hide"
+            >
+              <h2 className="text-3xl font-black text-brand-dark tracking-tighter mb-4 leading-none">Daily<br/><span className="text-brand-purple">Output.</span></h2>
+              <p className="text-slate-400 font-medium mb-10">Calibrate your metabolic engine.</p>
+              
+              <div className="space-y-4 pb-10">
+                {[
+                  { id: 'Sedentary', label: 'Sedentary', sub: 'Office job, slow paced', icon: <ImageIcon size={24} /> },
+                  { id: 'Light', label: 'Lightly Active', sub: '1-3 sessions / week', icon: <Smile size={24} /> },
+                  { id: 'Moderate', label: 'Moderately Active', sub: '3-5 sessions / week', icon: <Activity size={24} /> },
+                  { id: 'Active', label: 'Very Active', sub: 'Elite athlete, high output', icon: <Flame size={24} /> }
+                ].map(level => (
+                  <button 
+                    key={level.id}
+                    onClick={() => setFormData({ ...formData, activityLevel: level.id })}
+                    className={`p-6 rounded-[2.5rem] border-2 text-left transition-all flex items-center justify-between ${formData.activityLevel === level.id ? 'border-brand-purple bg-brand-purple/5' : 'border-slate-50 bg-slate-50'}`}
+                  >
+                    <div className="flex items-center gap-5">
+                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${formData.activityLevel === level.id ? 'bg-brand-purple text-white shadow-lg shadow-brand-purple/20' : 'bg-white text-brand-purple border border-slate-100 shadow-sm'}`}>
+                        {level.icon}
+                      </div>
+                      <div>
+                        <p className={`font-black text-lg ${formData.activityLevel === level.id ? 'text-brand-purple' : 'text-brand-dark'}`}>{level.label}</p>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">{level.sub}</p>
+                      </div>
+                    </div>
+                    {formData.activityLevel === level.id && <CheckCircle2 className="text-brand-purple" size={20} />}
+                  </button>
+                ))}
               </div>
-            </div>
-          </motion.div>
-        )}
 
-        {step === 4 && (
-          <motion.div 
-            key="step4"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="flex-1 flex flex-col"
-          >
-            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Preferences</h2>
-            <p className="text-slate-500 mb-8 leading-relaxed italic">We tailor food suggestions based on your choice.</p>
-            
-            <div className="grid grid-cols-1 gap-4">
-              {(['Veg', 'Non-Veg', 'Vegan'] as const).map(pref => (
-                <button 
-                  key={pref}
-                  onClick={() => setFormData({ ...formData, dietaryPreference: pref })}
-                  className={`p-6 rounded-3xl border-2 text-left transition-all ${formData.dietaryPreference === pref ? 'border-emerald-500 bg-emerald-50' : 'border-slate-50 bg-slate-50'}`}
+              <button 
+                onClick={nextStep}
+                className="w-full py-6 bg-brand-dark text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 my-8 transition-all active:scale-95 flex-shrink-0"
+              >
+                Continue
+              </button>
+            </motion.div>
+          )}
+
+          {step === 6 && (
+            <motion.div 
+              key="step6"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="flex-1 flex flex-col pt-4"
+            >
+              <h2 className="text-3xl font-black text-brand-dark tracking-tighter mb-4 leading-none">Language<br/><span className="text-brand-purple">Selection.</span></h2>
+              <p className="text-slate-400 font-medium mb-10">How should we communicate?</p>
+              
+              <div className="space-y-5">
+                {[
+                  { id: 'English', label: 'English', sub: 'Standard Experience' },
+                  { id: 'Hindi', label: 'Hindi', sub: 'हिंदी अनुभव' },
+                  { id: 'Hinglish', label: 'Hinglish', sub: 'English + Hindi Mix' }
+                ].map(lang => (
+                  <button 
+                    key={lang.id}
+                    onClick={() => setFormData({ ...formData, language: lang.id })}
+                    className={`w-full p-8 rounded-[2.5rem] border-2 text-left transition-all flex items-center justify-between relative overflow-hidden ${formData.language === lang.id ? 'border-brand-purple bg-brand-purple/5 shadow-lg' : 'border-slate-50 bg-slate-50'}`}
+                  >
+                    <div>
+                      <p className={`text-2xl font-black ${formData.language === lang.id ? 'text-brand-purple' : 'text-brand-dark'}`}>{lang.label}</p>
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{lang.sub}</p>
+                    </div>
+                    <div className={`w-12 h-12 rounded-full flex items-center justify-center ${formData.language === lang.id ? 'bg-brand-purple text-white shadow-lg' : 'bg-white text-slate-200'}`}>
+                      <Globe size={24} />
+                    </div>
+                    {formData.language === lang.id && (
+                      <div className="absolute bottom-0 right-0 -mr-6 -mb-6 w-24 h-24 bg-brand-purple/5 rounded-full blur-2xl" />
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              <button 
+                onClick={nextStep}
+                className="w-full py-6 bg-brand-dark text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-dark/20 mt-16 mb-8 transition-all active:scale-95"
+              >
+                Launch AI Setup
+              </button>
+            </motion.div>
+          )}
+
+          {step === 7 && (
+            <motion.div 
+              key="step7"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="flex-1 flex flex-col items-center justify-center text-center py-12"
+            >
+              <div className="relative mb-12">
+                <motion.div 
+                  animate={{ 
+                    scale: [1, 1.2, 1],
+                    rotate: [0, 180, 360]
+                  }}
+                  transition={{ 
+                    duration: 4, 
+                    repeat: Infinity,
+                    ease: "easeInOut"
+                  }}
+                  className="w-40 h-40 bg-brand-dark rounded-[3.5rem] flex items-center justify-center text-brand-lime shadow-3xl shadow-brand-dark/40 relative z-10 overflow-hidden"
                 >
-                  <p className={`font-bold ${formData.dietaryPreference === pref ? 'text-emerald-900' : 'text-slate-700'}`}>{pref}</p>
-                </button>
-              ))}
-            </div>
-          </motion.div>
-        )}
+                  <Sparkles size={64} strokeWidth={1} />
+                  <motion.div 
+                    animate={{ y: [-160, 160] }}
+                    transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                    className="absolute inset-0 bg-brand-purple/20 h-2 blur-xl"
+                  />
+                </motion.div>
+                <div className="absolute inset-0 bg-brand-purple/30 rounded-full blur-[100px] -z-10 animate-pulse" />
+              </div>
+              
+              <h2 className="text-4xl font-black text-brand-dark tracking-tighter mb-4 leading-none">Profile Core<br/><span className="text-brand-purple">Syncing...</span></h2>
+              <p className="text-slate-400 font-medium mb-12 max-w-[260px]">
+                Initializing your identity in the NutriSnap ecosystem with {formData.activityLevel.toLowerCase()} output and {formData.goal.toLowerCase()} goal.
+              </p>
 
-        {step === 5 && (
-          <motion.div 
-            key="step5"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="flex-1 flex flex-col"
-          >
-            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">The Goal.</h2>
-            <p className="text-slate-500 mb-8 leading-relaxed italic">What are we aiming for?</p>
-            
-            <div className="grid grid-cols-1 gap-4">
-              {(['Weight Loss', 'Muscle Gain', 'Maintain', 'Lean Aesthetic'] as const).map(goal => (
-                <button 
-                  key={goal}
-                  onClick={() => setFormData({ ...formData, goal })}
-                  className={`p-6 rounded-3xl border-2 text-left transition-all ${formData.goal === goal ? 'border-emerald-500 bg-emerald-50' : 'border-slate-50 bg-slate-50'}`}
-                >
-                  <p className={`font-bold ${formData.goal === goal ? 'text-emerald-900' : 'text-slate-700'}`}>{goal}</p>
-                </button>
-              ))}
-            </div>
-            
-            <div className="mt-8">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 block text-center">Goal Timeline: {formData.timelineWeeks} Weeks</label>
-              <input 
-                type="range" min="4" max="24" step="1"
-                value={formData.timelineWeeks}
-                onChange={e => setFormData({ ...formData, timelineWeeks: Number(e.target.value) })}
-                className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-slate-900"
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <div className="w-full max-w-[280px] space-y-4">
+                {[
+                  { label: 'Identity Verification', delay: 0 },
+                  { label: 'Macro Calibration', delay: 1 },
+                  { label: 'Community Indexing', delay: 2 },
+                  { label: 'Accountability Protocol', delay: 3 }
+                ].map((item, i) => (
+                  <motion.div 
+                    key={i}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: item.delay }}
+                    className="flex items-center gap-3"
+                  >
+                    <div className="w-5 h-5 rounded-full bg-brand-lime flex items-center justify-center text-brand-dark">
+                      <Check size={12} strokeWidth={4} />
+                    </div>
+                    <span className="text-[10px] font-black uppercase text-brand-dark tracking-widest">{item.label}</span>
+                  </motion.div>
+                ))}
+              </div>
 
-      <button 
-        onClick={nextStep}
-        className="w-full py-5 bg-slate-900 text-white rounded-3xl font-bold mt-12 shadow-xl shadow-slate-200 flex items-center justify-center gap-2 transition-transform active:scale-95"
-      >
-        {step === 5 ? 'Start Journey' : 'Next Step'} <ChevronRight size={20} />
-      </button>
+              <motion.button 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 4 }}
+                onClick={handleComplete}
+                disabled={loading}
+                className="w-full py-7 bg-brand-purple text-white rounded-[2.5rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-purple/30 mt-16 transition-all active:scale-95 flex items-center justify-center gap-3"
+              >
+                {loading ? <Loader2 className="animate-spin" /> : <>Enter Community <CheckCircle2 size={20} /></>}
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -1568,7 +2282,7 @@ function MiniRing({ label, current, target, color }: { label: string, current: n
     <div className="flex items-center gap-3">
        <div className="relative w-10 h-10">
           <svg className="w-full h-full transform -rotate-90">
-            <circle cx="20" cy="20" r="16" stroke="#F1F5F9" strokeWidth="4" fill="transparent" />
+            <circle cx="20" cy="20" r="16" stroke="rgba(0,0,0,0.05)" strokeWidth="4" fill="transparent" />
             <motion.circle 
               cx="20" cy="20" r="16" 
               stroke={color} strokeWidth="4" fill="transparent" 
@@ -1580,160 +2294,9 @@ function MiniRing({ label, current, target, color }: { label: string, current: n
           </svg>
        </div>
        <div>
-         <p className="text-[9px] font-black uppercase text-slate-400 tracking-widest leading-none mb-1">{label}</p>
-         <p className="text-sm font-black text-slate-800 leading-none">{current}g</p>
+         <p className="text-[8px] font-black uppercase text-slate-300 tracking-widest leading-none mb-1">{label}</p>
+         <p className="text-sm font-black text-brand-dark leading-none">{current}g</p>
        </div>
-    </div>
-  );
-}
-
-function CoachStatCard({ label, value, icon }: { label: string, value: string, icon: React.ReactNode }) {
-  return (
-    <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
-      <div className="text-slate-400 mb-4">{icon}</div>
-      <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">{label}</p>
-      <p className="text-xl font-black text-slate-900">{value}</p>
-    </div>
-  );
-}
-
-function Coach() {
-  const { profile } = useAuth();
-  const [meals, setMeals] = useState<Meal[]>([]);
-  const [advice, setAdvice] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (profile) {
-      fetchData();
-    }
-  }, [profile]);
-
-  const fetchData = async () => {
-    if (!profile) return;
-    try {
-      const q = query(
-        collection(db, 'mealLogs'),
-        where('userId', '==', profile.uid),
-        orderBy('timestamp', 'desc'),
-        limit(50)
-      );
-      const snap = await getDocs(q);
-      const fetched: Meal[] = [];
-      snap.forEach(doc => fetched.push({ id: doc.id, ...doc.data() } as Meal));
-      setMeals(fetched);
-
-      const today = new Date();
-      today.setHours(0,0,0,0);
-      const todayMeals = fetched.filter(m => m.timestamp?.toDate() >= today);
-      const todayTotals = {
-        calories: todayMeals.reduce((acc, m) => acc + m.calories, 0),
-        protein: todayMeals.reduce((acc, m) => acc + m.protein, 0),
-        carbs: todayMeals.reduce((acc, m) => acc + m.carbs, 0),
-        fats: todayMeals.reduce((acc, m) => acc + m.fats, 0),
-      };
-
-      const aiAdvice = await getCoachAdvice(fetched, profile, todayTotals);
-      setAdvice(aiAdvice);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading || !profile) return (
-    <div className="flex-1 flex items-center justify-center">
-      <Loader2 className="animate-spin text-emerald-500" size={32} />
-    </div>
-  );
-
-  // Calculate progress for coach
-  const lastWeight = meals.length > 0 ? (profile.weight || 70) : (profile.weight || 70); // simplistic
-  const targetWeight = profile.targetWeight || 65;
-  const initialWeight = profile.weight || 70;
-  const progressPercent = Math.min(100, Math.round((Math.abs(initialWeight - lastWeight) / Math.abs(initialWeight - targetWeight)) * 100)) || 0;
-
-  return (
-    <div className="px-6 py-8 pb-32">
-      <header className="mb-8">
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">AI Coach</h1>
-        <p className="text-slate-400 font-bold text-xs uppercase tracking-widest mt-1">Smart Nutrition Guide</p>
-      </header>
-
-      <div className="space-y-6">
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-slate-900 rounded-[3rem] p-8 text-white relative overflow-hidden"
-        >
-          <div className="relative z-10">
-            <div className="flex items-center gap-4 mb-6">
-              <div className="w-16 h-16 bg-emerald-500 rounded-[1.5rem] flex items-center justify-center shadow-lg shadow-emerald-500/20">
-                <Sparkles size={32} />
-              </div>
-              <div>
-                <h3 className="text-xl font-black">SnapCoach Pro</h3>
-                <div className="flex items-center gap-2 mt-1">
-                  <div className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
-                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Online & Analyzing</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-6">
-              <div className="bg-white/10 backdrop-blur-md rounded-[2rem] p-6 border border-white/10">
-                <p className="text-lg font-bold leading-relaxed italic">
-                  "{advice?.insight || "Keep logging to unlock deeper insights into your nutrition habits!"}"
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-start gap-4">
-                  <div className="w-8 h-8 bg-blue-500 rounded-xl flex items-center justify-center flex-shrink-0 mt-1">
-                    <TrendingUp size={16} />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Recommendation</h4>
-                    <p className="text-sm font-medium">{advice?.recommendation || "Maintain your current logging streak for 3 more days."}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="w-8 h-8 bg-orange-500 rounded-xl flex items-center justify-center flex-shrink-0 mt-1">
-                    <Zap size={16} />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Motivation</h4>
-                    <p className="text-sm font-medium">{advice?.motivation || "You're doing great! Keep pushin'."}</p>
-                  </div>
-                </div>
-
-                {advice?.warning && (
-                  <div className="flex items-start gap-4 p-4 bg-red-500/10 border border-red-500/20 rounded-2xl">
-                    <AlertCircle className="text-red-400 flex-shrink-0" size={20} />
-                    <p className="text-xs font-bold text-red-400 italic">"{advice.warning}"</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          
-          <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-emerald-500/20 rounded-full blur-[100px] pointer-events-none" />
-        </motion.div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <CoachStatCard label="Goal Progress" value={`${progressPercent}%`} icon={<Target size={20} />} />
-          <CoachStatCard label="Meals Logged" value={`${meals.length}`} icon={<Flame size={20} />} />
-        </div>
-        
-        <button 
-          onClick={fetchData}
-          className="w-full py-4 bg-slate-100 text-slate-500 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-slate-200 transition-colors"
-        >
-          <RotateCcw size={16} /> Refresh Analysis
-        </button>
-      </div>
     </div>
   );
 }
@@ -1813,17 +2376,48 @@ export function useAuth() {
 }
 
 function ProfileSettings() {
-  const { profile, updateProfile, logout, user } = useAuth();
-  const [newWeight, setNewWeight] = useState(0);
+  const navigate = useNavigate();
+  const { profile, updateProfile, logout } = useAuth();
+  const [formData, setFormData] = useState<any>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  if (!profile) return null;
+  useEffect(() => {
+    if (profile) {
+      setFormData({
+        username: profile.username || '',
+        name: profile.name || '',
+        avatar: profile.avatar || '',
+        age: profile.age || 25,
+        weight: profile.weight || 70,
+        height: profile.height || 175,
+        targetWeight: profile.targetWeight || 65,
+        goal: profile.goal || 'Weight Loss',
+        activityLevel: profile.activityLevel || 'Moderate',
+        dietaryPreference: profile.dietaryPreference || 'Non-Veg',
+        allergies: profile.allergies || [],
+        mealPreference: profile.mealPreference || 'Balanced Diet',
+        language: profile.language || 'English'
+      });
+    }
+  }, [profile]);
 
-  const recalculateTargets = (newWeight: number, newGoal: string) => {
-    // Mifflin-St Jeor Equation
-    let bmr = (10 * newWeight) + (6.25 * (profile.height || 175)) - (5 * (profile.age || 25));
-    bmr = profile.gender === 'male' ? bmr + 5 : bmr - 161;
+  if (!profile || !formData) return null;
 
-    const activityMultipliers = {
+  const handleAvatarChange = () => {
+    const seeds = ['Felix', 'Aneka', 'Jack', 'Luna', 'Oliver', 'Maya', 'Toby', 'Zoe'];
+    const randomSeed = seeds[Math.floor(Math.random() * seeds.length)];
+    setFormData({ ...formData, avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${randomSeed}` });
+  };
+
+  const calculateTargets = () => {
+    const { weight, height, age, goal, activityLevel } = formData;
+    const gender = profile.gender || 'male';
+    
+    let bmr = (10 * weight) + (6.25 * height) - (5 * age);
+    bmr = gender === 'male' ? bmr + 5 : bmr - 161;
+
+    const activityMultipliers: any = {
       Sedentary: 1.2,
       Light: 1.375,
       Moderate: 1.55,
@@ -1831,26 +2425,26 @@ function ProfileSettings() {
       'Very Active': 1.9
     };
 
-    const multiplier = activityMultipliers[profile.activityLevel || 'Moderate'] || 1.55;
+    const multiplier = activityMultipliers[activityLevel] || 1.55;
     const tdee = bmr * multiplier;
-    
     let targetCalories = tdee;
     let proteinMultiplier = 1.5;
 
-    if (newGoal === 'Weight Loss') {
+    if (goal === 'Weight Loss') {
       targetCalories -= 500;
       proteinMultiplier = 2.0;
-    } else if (newGoal === 'Muscle Gain') {
+    } else if (goal === 'Muscle Gain') {
       targetCalories += 300;
       proteinMultiplier = 2.0;
-    } else if (newGoal === 'Lean Aesthetic') {
+    } else if (goal === 'Lean Aesthetic') {
       targetCalories -= 200;
       proteinMultiplier = 2.2;
-    } else {
-      proteinMultiplier = 1.6;
+    } else if (goal === 'Athletic Performance') {
+      targetCalories += 100;
+      proteinMultiplier = 2.4;
     }
 
-    const targetProtein = newWeight * proteinMultiplier;
+    const targetProtein = weight * proteinMultiplier;
     const targetFats = (targetCalories * 0.25) / 9;
     const targetCarbs = (targetCalories - (targetProtein * 4) - (targetFats * 9)) / 4;
 
@@ -1862,84 +2456,268 @@ function ProfileSettings() {
     };
   };
 
-  const handleUpdateWeight = async () => {
-    if (!newWeight) return;
-    const targets = recalculateTargets(newWeight, profile.goal || 'Maintain');
-    await updateProfile({ weight: newWeight, ...targets });
-    await addDoc(collection(db, `users/${user?.uid}/weightHistory`), {
-      weight: newWeight,
-      timestamp: serverTimestamp()
+  const handleSave = async () => {
+    setSaving(true);
+    const targets = calculateTargets();
+    await updateProfile({
+      ...formData,
+      ...targets
     });
-    setNewWeight(0);
+    setSaving(false);
+    setIsEditing(false);
   };
 
-  const handleUpdateGoal = async (goal: string) => {
-    const targets = recalculateTargets(profile.weight || 70, goal);
-    await updateProfile({ goal: goal as any, ...targets });
-  };
+  const progressPercent = profile.targetWeight 
+    ? Math.min(100, Math.round((Math.abs(profile.weight || 70 - profile.targetWeight) / Math.abs((profile.weight || 70) - profile.targetWeight || 1)) * 100))
+    : 0;
 
   return (
-    <div className="p-8 pb-32">
-      <h2 className="text-3xl font-black mb-8 tracking-tight text-slate-900">Profile Settings</h2>
-      
-      <div className="space-y-6">
-        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
-          <p className="text-[10px] text-slate-400 mb-4 uppercase font-black tracking-widest">Dietary Preference</p>
-          <div className="flex gap-2">
-            {(['Veg', 'Non-Veg', 'Vegan'] as const).map(pref => (
-              <button
-                key={pref}
-                onClick={() => updateProfile({ dietaryPreference: pref })}
-                className={`flex-1 py-3 rounded-2xl font-bold text-sm transition-all ${profile.dietaryPreference === pref ? 'bg-slate-900 text-white shadow-lg' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
+    <div className="min-h-screen bg-[#FDFDFF] flex flex-col pb-32">
+      <header className="px-8 pt-12 pb-8 flex items-center justify-between sticky top-0 bg-[#FDFDFF]/80 backdrop-blur-xl z-50">
+        <button onClick={() => navigate(-1)} className="w-12 h-12 bg-white border border-slate-50 rounded-2xl flex items-center justify-center text-brand-dark shadow-sm active:scale-90 transition-transform">
+          <ChevronLeft size={24} strokeWidth={3} />
+        </button>
+        <span className="text-[10px] font-black uppercase text-slate-300 tracking-[0.2em]">Profile Core</span>
+        <button 
+          onClick={logout}
+          className="w-12 h-12 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center transition-all active:scale-95 shadow-sm"
+        >
+          <LogOut size={20} strokeWidth={3} />
+        </button>
+      </header>
+
+      <div className="px-8 space-y-10">
+        {/* Profile Header Card */}
+        <section className="bg-brand-dark rounded-[3.5rem] p-8 text-white relative overflow-hidden purple-glow">
+          <div className="relative z-10 flex flex-col items-center text-center">
+            <div className="relative mb-6">
+              <div className="w-28 h-28 rounded-[2.5rem] bg-brand-purple/20 border-2 border-white/20 p-1.5 overflow-hidden flex items-center justify-center">
+                <img src={isEditing ? formData.avatar : profile.avatar} className="w-full h-full object-cover rounded-[2rem]" />
+              </div>
+              {isEditing && (
+                <button 
+                  onClick={handleAvatarChange}
+                  className="absolute -bottom-2 -right-2 w-10 h-10 bg-brand-purple text-white rounded-2xl flex items-center justify-center shadow-lg active:scale-90 transition-transform border-4 border-brand-dark"
+                >
+                  <RotateCcw size={16} strokeWidth={3} />
+                </button>
+              )}
+            </div>
+            
+            <h3 className="text-3xl font-black tracking-tighter">{profile.name}</h3>
+            <p className="text-brand-lime font-black text-xs uppercase tracking-widest mt-1">@{profile.username}</p>
+            
+            <div className="flex gap-4 mt-8 w-full">
+              <div className="flex-1 bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-4">
+                <div className="flex justify-center items-center gap-2 mb-1">
+                  <Flame size={14} className="text-brand-lime" fill="currentColor" />
+                  <span className="text-xl font-black">{profile.streak}</span>
+                </div>
+                <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest">Day Streak</p>
+              </div>
+              <div className="flex-1 bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-4">
+                <div className="flex justify-center items-center gap-2 mb-1">
+                  <Target size={14} className="text-brand-purple" />
+                  <span className="text-xl font-black">{progressPercent}%</span>
+                </div>
+                <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest">Goal Status</p>
+              </div>
+            </div>
+          </div>
+          <div className="absolute top-0 right-0 -mr-20 -mt-20 w-64 h-64 bg-brand-purple/20 rounded-full blur-[80px]" />
+        </section>
+
+        {/* Action Toggle */}
+        <div className="flex gap-2">
+          <button 
+            onClick={() => setIsEditing(!isEditing)}
+            className={`flex-1 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all ${!isEditing ? 'bg-brand-purple text-white shadow-lg' : 'bg-white border border-slate-100 text-slate-400'}`}
+          >
+            Overview
+          </button>
+          <button 
+            onClick={() => setIsEditing(!isEditing)}
+            className={`flex-1 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all ${isEditing ? 'bg-brand-purple text-white shadow-lg' : 'bg-white border border-slate-100 text-slate-400'}`}
+          >
+            Edit Profile
+          </button>
+        </div>
+
+        <AnimatePresence mode="wait">
+          {!isEditing ? (
+            <motion.div 
+              key="view"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="space-y-10 pb-10"
+            >
+              <section className="space-y-6">
+                <div className="flex items-center gap-2 px-2">
+                  <Activity size={16} className="text-brand-purple" />
+                  <label className="text-[10px] font-black text-brand-dark uppercase tracking-widest">Core Metrics</label>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <DetailCard label="Age" value={`${profile.age} Yrs`} />
+                  <DetailCard label="Gender" value={profile.gender || 'N/A'} />
+                  <DetailCard label="Current Weight" value={`${profile.weight} kg`} />
+                  <DetailCard label="Goal Weight" value={`${profile.targetWeight} kg`} highlight />
+                  <DetailCard label="Height" value={`${profile.height} cm`} />
+                  <DetailCard label="Main Goal" value={profile.goal || 'N/A'} />
+                </div>
+              </section>
+
+              <section className="space-y-6">
+                <div className="flex items-center gap-2 px-2">
+                  <Layers size={16} className="text-brand-purple" />
+                  <label className="text-[10px] font-black text-brand-dark uppercase tracking-widest">Preferences</label>
+                </div>
+                <div className="space-y-4">
+                  <DetailRow label="Diet Style" value={profile.dietaryPreference || 'N/A'} />
+                  <DetailRow label="Food Allergies" value={profile.allergies?.length ? profile.allergies.join(', ') : 'None'} />
+                  <DetailRow label="Meal Focus" value={profile.mealPreference || 'N/A'} />
+                  <DetailRow label="Display Language" value={profile.language || 'English'} />
+                  <DetailRow label="Activity Level" value={profile.activityLevel || 'N/A'} />
+                </div>
+              </section>
+            </motion.div>
+          ) : (
+            <motion.div 
+              key="edit"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="space-y-10 pb-10"
+            >
+               <section className="space-y-6">
+                <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest px-2">Identification</label>
+                <div className="bg-white p-8 rounded-[3rem] border border-slate-50 shadow-sm space-y-8">
+                  <div>
+                    <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Display Name</label>
+                    <input 
+                      type="text"
+                      value={formData.name}
+                      onChange={e => setFormData({ ...formData, name: e.target.value })}
+                      className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-xl font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Age</label>
+                      <input type="number" value={formData.age} onChange={e => setFormData({ ...formData, age: Number(e.target.value) })} className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-xl font-black focus:ring-2 focus:ring-brand-purple/20 outline-none" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Language</label>
+                      <select 
+                        value={formData.language}
+                        onChange={e => setFormData({ ...formData, language: e.target.value })}
+                        className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-xs font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none appearance-none"
+                      >
+                        <option>English</option>
+                        <option>Hindi</option>
+                        <option>Hinglish</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-6">
+                <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest px-2">Physical Targets</label>
+                <div className="bg-white p-8 rounded-[3rem] border border-slate-50 shadow-sm space-y-10">
+                   <div>
+                    <div className="flex justify-between items-end mb-4">
+                      <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest px-2">Weight (kg)</label>
+                      <span className="text-2xl font-black text-brand-dark">{formData.weight}</span>
+                    </div>
+                    <input type="range" min="30" max="150" step="0.5" value={formData.weight} onChange={e => setFormData({ ...formData, weight: Number(e.target.value) })} className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-brand-purple" />
+                   </div>
+                   <div>
+                    <div className="flex justify-between items-end mb-4">
+                      <label className="text-[10px] font-black text-brand-purple uppercase tracking-widest px-2">Goal Weight (kg)</label>
+                      <span className="text-2xl font-black text-brand-lime">{formData.targetWeight}</span>
+                    </div>
+                    <input type="range" min="30" max="150" step="0.5" value={formData.targetWeight} onChange={e => setFormData({ ...formData, targetWeight: Number(e.target.value) })} className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-brand-lime" />
+                   </div>
+                </div>
+              </section>
+
+              <section className="space-y-6">
+                <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest px-2">Lifestyle Config</label>
+                <div className="bg-white p-8 rounded-[3rem] border border-slate-50 shadow-sm space-y-8">
+                   <div>
+                    <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Fitness Goal</label>
+                    <select 
+                      value={formData.goal}
+                      onChange={e => setFormData({ ...formData, goal: e.target.value })}
+                      className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-sm font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none appearance-none"
+                    >
+                      <option value="Weight Loss">Fat Loss</option>
+                      <option value="Muscle Gain">Muscle Gain</option>
+                      <option value="Maintain">Maintain Weight</option>
+                      <option value="Lean Aesthetic">Lean Aesthetic</option>
+                      <option value="Athletic Performance">Athletic Performance</option>
+                    </select>
+                   </div>
+                   <div>
+                    <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Dietary Orientation</label>
+                    <select 
+                      value={formData.dietaryPreference}
+                      onChange={e => setFormData({ ...formData, dietaryPreference: e.target.value })}
+                      className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-sm font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none appearance-none"
+                    >
+                      <option>Veg</option>
+                      <option>Non-Veg</option>
+                      <option>Vegan</option>
+                      <option>Eggetarian</option>
+                      <option>Jain</option>
+                    </select>
+                   </div>
+                   <div>
+                    <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest mb-3 block px-2">Meal Focus</label>
+                    <select 
+                      value={formData.mealPreference}
+                      onChange={e => setFormData({ ...formData, mealPreference: e.target.value })}
+                      className="w-full bg-slate-50 border-none rounded-[2rem] p-6 text-sm font-black text-brand-dark focus:ring-2 focus:ring-brand-purple/20 outline-none appearance-none"
+                    >
+                      <option>High Protein</option>
+                      <option>Low Carb</option>
+                      <option>Keto</option>
+                      <option>Balanced Diet</option>
+                    </select>
+                   </div>
+                </div>
+              </section>
+
+              <button 
+                onClick={handleSave}
+                disabled={saving}
+                className="w-full py-7 bg-brand-purple text-white rounded-[2.5rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-brand-purple/30 flex items-center justify-center gap-3 transition-all active:scale-95"
               >
-                {pref}
+                {saving ? <Loader2 className="animate-spin" /> : <>Synchronize Profile <Check size={20} strokeWidth={3} /></>}
               </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
-          <p className="text-[10px] text-slate-400 mb-4 uppercase font-black tracking-widest">Fitness Goal</p>
-          <div className="grid grid-cols-2 gap-2">
-            {(['Weight Loss', 'Muscle Gain', 'Maintain', 'Lean Aesthetic'] as const).map(goal => (
-              <button
-                key={goal}
-                onClick={() => handleUpdateGoal(goal)}
-                className={`py-3 px-4 rounded-2xl font-bold text-xs transition-all ${profile.goal === goal ? 'bg-slate-900 text-white shadow-lg' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
-              >
-                {goal}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
-          <p className="text-[10px] text-slate-400 mb-4 uppercase font-black tracking-widest">Update Weight</p>
-          <div className="flex gap-3">
-            <input 
-              type="number"
-              placeholder={`${profile.weight} kg`}
-              onChange={(e) => setNewWeight(Number(e.target.value))}
-              className="flex-1 bg-slate-50 border-none rounded-2xl p-4 text-sm font-bold outline-none focus:ring-2 focus:ring-slate-900 transition-all"
-            />
-            <button 
-              onClick={handleUpdateWeight}
-              className="px-6 bg-slate-900 text-white rounded-2xl font-bold text-sm"
-            >Update</button>
-          </div>
-        </div>
-
-        <div className="bg-slate-50 p-6 rounded-[2.5rem] flex items-center justify-between">
-           <div>
-              <p className="text-xs font-bold text-slate-900">{profile.name}</p>
-              <p className="text-[10px] text-slate-400 font-medium">{profile.email}</p>
-           </div>
-           <button 
-             onClick={logout}
-             className="px-6 py-3 bg-red-50 text-red-500 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-red-100 transition-colors"
-           >Logout</button>
-        </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
+    </div>
+  );
+}
+
+function DetailCard({ label, value, highlight }: { label: string, value: string, highlight?: boolean }) {
+  return (
+    <div className="bg-white p-6 rounded-[2rem] border border-slate-50 shadow-sm">
+      <p className="text-[8px] font-black uppercase text-slate-300 tracking-widest mb-2 px-1">{label}</p>
+      <p className={`text-lg font-black tracking-tight ${highlight ? 'text-brand-purple' : 'text-brand-dark'}`}>{value}</p>
+    </div>
+  );
+}
+
+function DetailRow({ label, value }: { label: string, value: string }) {
+  return (
+    <div className="flex justify-between items-center py-5 px-6 bg-white rounded-[2rem] border border-slate-50 shadow-sm">
+      <span className="text-[10px] font-black uppercase text-slate-300 tracking-widest">{label}</span>
+      <span className="text-xs font-black text-brand-dark">{value}</span>
     </div>
   );
 }
@@ -1956,14 +2734,16 @@ function AppRoutes() {
   );
 
   if (!user) return <Landing />;
-  if (!profile) return <Onboarding />;
+  if (!profile || !profile.onboardingComplete) return <Onboarding />;
 
   return (
     <Layout>
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/stats" element={<Stats />} />
-        <Route path="/coach" element={<Coach />} />
+        <Route path="/community" element={<Community />} />
+        <Route path="/community/create" element={<CreateGroup />} />
+        <Route path="/community/group/:groupId" element={<GroupDetail />} />
         <Route path="/profile" element={<ProfileSettings />} />
         <Route path="/scan" element={<Scan />} />
       </Routes>

@@ -1,17 +1,40 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand-purple: #8B7CFF;
+  --color-brand-lime: #D8FF63;
+  --color-brand-dark: #1E1E1E;
+}
+
 body {
-  @apply antialiased text-slate-900;
+  @apply antialiased text-brand-dark bg-[#FDFDFF];
   font-family: 'Inter', sans-serif;
 }
 
 .glass {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 .scan-btn {
-  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
-  box-shadow: 0 10px 25px -5px rgba(16, 185, 129, 0.4);
+  background: linear-gradient(135deg, #8B7CFF 0%, #7666F5 100%);
+  box-shadow: 0 15px 30px -10px rgba(139, 124, 255, 0.5);
+}
+
+.glow-card {
+  box-shadow: 0 0 20px rgba(216, 255, 99, 0.15);
+}
+
+.purple-glow {
+  box-shadow: 0 0 30px rgba(139, 124, 255, 0.2);
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

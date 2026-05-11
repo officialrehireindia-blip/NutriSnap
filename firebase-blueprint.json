@@ -7,18 +7,27 @@
       "properties": {
         "uid": { "type": "string" },
         "name": { "type": "string" },
+        "username": { "type": "string" },
+        "avatar": { "type": "string" },
         "email": { "type": "string" },
         "gender": { "type": "string" },
         "age": { "type": "number" },
         "weight": { "type": "number" },
         "height": { "type": "number" },
+        "targetWeight": { "type": "number" },
+        "timelineWeeks": { "type": "number" },
         "goal": { "type": "string" },
+        "dietaryPreference": { "type": "string" },
+        "allergies": { "type": "array", "items": { "type": "string" } },
+        "mealPreference": { "type": "string" },
         "activityLevel": { "type": "string" },
+        "language": { "type": "string" },
         "targetCalories": { "type": "number" },
         "targetProtein": { "type": "number" },
         "targetCarbs": { "type": "number" },
         "targetFats": { "type": "number" },
         "streak": { "type": "number" },
+        "onboardingComplete": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "name"]
@@ -51,6 +60,51 @@
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "weight", "timestamp"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "Public fitness group",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "goalType": { "type": "string" },
+        "creatorId": { "type": "string" },
+        "memberCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "creatorId"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Mapping of users to groups",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "userId": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "userId"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Community feed post",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "groupId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userAvatar": { "type": "string" },
+        "content": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "likes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "userId", "content"]
     }
   },
   "firestore": {
@@ -65,6 +119,18 @@
     "weightHistory": {
       "schema": "WeightHistory",
       "description": "User weight history logs"
+    },
+    "groups": {
+      "schema": "Group",
+      "description": "Public fitness communities"
+    },
+    "groupMembers": {
+      "schema": "GroupMember",
+      "description": "Relationship between users and groups"
+    },
+    "posts": {
+      "schema": "Post",
+      "description": "Feed updates within groups"
     }
   }
 }
