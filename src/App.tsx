@@ -1298,11 +1298,46 @@ function Scan() {
   const handleCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      // Basic image size validation
+      if (file.size > 10 * 1024 * 1024) {
+        setError("Image is too large. Please select an image under 10MB.");
+        return;
+      }
+
       const reader = new FileReader();
       reader.onloadend = () => {
-        setImage(reader.result as string);
-        setError(null);
-        setResult(null);
+        const img = new Image();
+        img.onload = () => {
+          // Simple client-side compression using canvas
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 1200;
+          const MAX_HEIGHT = 1200;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height *= MAX_WIDTH / width;
+              width = MAX_WIDTH;
+            }
+          } else {
+            if (height > MAX_HEIGHT) {
+              width *= MAX_HEIGHT / height;
+              height = MAX_HEIGHT;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, width, height);
+          
+          const compressed = canvas.toDataURL('image/jpeg', 0.8);
+          setImage(compressed);
+          setError(null);
+          setResult(null);
+        };
+        img.src = reader.result as string;
       };
       reader.readAsDataURL(file);
     }
@@ -1313,15 +1348,16 @@ function Scan() {
     setScanning(true);
     setError(null);
     try {
+      // The scan function now calls our backend API
       const data = await analyzeFoodImage(image);
-      if (data) {
+      if (data && data.foodName) {
         setResult(data);
       } else {
         throw new Error("AI analysis failed to categorize nutrients.");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError("Visual identification failed. Our AI is learning! Try again or enter manually.");
+      setError(err.message || "Visual identification failed. Our AI is learning! Try again or enter manually.");
     } finally {
       setScanning(false);
     }
@@ -1476,8 +1512,8 @@ function Scan() {
                         <Sparkles className="text-brand-lime animate-pulse" size={32} />
                       </div>
                     </div>
-                    <p className="font-black text-2xl tracking-tighter mb-2">Analyzing Nutrients</p>
-                    <p className="text-slate-400 text-xs font-black uppercase tracking-widest animate-pulse">Neural network processing...</p>
+                    <p className="font-black text-2xl tracking-tighter mb-2">Analyzing your meal...</p>
+                    <p className="text-slate-400 text-xs font-black uppercase tracking-widest animate-pulse">Decoding macros & portions...</p>
                     
                     <div className="absolute bottom-10 left-10 right-10 flex gap-2">
                        {Array.from({ length: 4 }).map((_, i) => (
