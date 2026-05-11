@@ -5,21 +5,27 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 export const analyzeFoodImage = async (base64Image: string) => {
   try {
     const prompt = `
-      Analyze this food image and provide a JSON response with the following information:
-      - foodName: The name of the food.
-      - calories: Estimated total calories (number).
-      - protein: Estimated protein in grams (number).
-      - carbs: Estimated carbohydrates in grams (number).
-      - fats: Estimated fats in grams (number).
-      - healthScore: A score from 1-10 (number).
-      - description: A brief one-sentence nutritional summary.
+      You are an expert Nutritional AI specialized in accurately estimating calories and macros from food photos, including Indian and international cuisines.
+      
+      Analyze this food image:
+      1. Identify all food items present.
+      2. Estimate portion sizes (Small, Medium, Large) for each.
+      3. For Indian meals, identify specific components (e.g., Roti, Paneer Sabzi, Dal, Rice).
+      4. Provide a JSON response with:
+         - foodName: Main item or combination name.
+         - calories: Total estimated calories (integer).
+         - protein: Total protein in grams (integer).
+         - carbs: Total carbs in grams (integer).
+         - fats: Total fats in grams (integer).
+         - healthScore: 1-10 based on nutritional balance.
+         - description: A short, punchy description explaining the estimate and portion size.
+         - confidence: A value from 0-1 indicating your confidence in the recognition.
 
-      Include Indian foods specifically if detected (e.g. Roti, Poha, Dal).
-      Response must be ONLY JSON.
+      Response MUST be ONLY JSON.
     `;
 
     const result = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-2.0-flash",
       contents: [
         {
           inlineData: {
@@ -45,27 +51,37 @@ export const analyzeFoodImage = async (base64Image: string) => {
 export const getCoachAdvice = async (mealHistory: any[], profile: any, todayTotals: any) => {
   try {
     const prompt = `
-      You are "SnapCoach," a premium, Gen Z-friendly AI Nutrition Coach. 
-      Analyze this user's data and provide a structured coaching response in JSON format.
+      You are "SnapCoach," an elite AI Nutritionist. 
+      Analyze this user's data and provide a personalized, data-driven coaching response in JSON.
       
-      User Profile: ${JSON.stringify(profile)}
-      Today's Macros: ${JSON.stringify(todayTotals)}
-      Last 7 Days History (brief): ${JSON.stringify(mealHistory.slice(-10).map(m => ({ name: m.foodName, cal: m.calories, p: m.protein, c: m.carbs, f: m.fats })))}
+      User Metrics:
+      - Age: ${profile.age}
+      - Weight: ${profile.weight}kg (Goal: ${profile.targetWeight || 'N/A'}kg)
+      - Height: ${profile.height}cm
+      - Activity: ${profile.activityLevel}
+      - Daily Target: ${profile.targetCalories}kcal (P:${profile.targetProtein}g, C:${profile.targetCarbs}g, F:${profile.targetFats}g)
+      
+      Today's Progress:
+      - Consumed: ${todayTotals.calories}kcal (P:${todayTotals.protein}g, C:${todayTotals.carbs}g, F:${todayTotals.fats}g)
+      
+      Goal: ${profile.goal}
+      Dietary Preference: ${profile.dietaryPreference || 'Non-Veg'}
 
-      Current Goal: ${profile.goal}
-      
+      Historical Context (Analyze for patterns/consistency):
+      ${JSON.stringify(mealHistory.slice(0, 7))}
+
       Requirements:
-      - insight: A punchy observation about their current status (max 15 words).
-      - motivation: A hype-up message or supportive comment (max 15 words).
-      - recommendation: One specific, actionable tip (e.g., "Add 30g protein to dinner").
-      - warning: A gentle nudge if they are far off track, else null.
-      - style: Motivational, smart, uses minor modern slang (e.g. "bet", "no cap", "vibes").
+      - insight: A data-driven observation about their today vs target (max 15 words).
+      - motivation: Motivational hype based on their streak and consistency (max 15 words).
+      - recommendation: A specific food/habit change aligned with their ${profile.dietaryPreference} preference (e.g. "Add more Greek yogurt/Soya chunks for protein").
+      - warning: If over/under targets significantly, flag it.
+      - style: Sharp, encouraging, Gen Z friendly but professional.
 
-      Response MUST be ONLY high-quality JSON.
+      Response MUST be ONLY JSON.
     `;
 
     const result = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-2.0-flash",
       contents: prompt
     });
     
@@ -77,9 +93,9 @@ export const getCoachAdvice = async (mealHistory: any[], profile: any, todayTota
   } catch (error) {
     console.error("Gemini Coach Error:", error);
     return {
-      insight: "You're on your way to greatness!",
-      motivation: "Every meal logged is a step toward your goal. Keep that energy!",
-      recommendation: "Focus on hitting your protein target for better recovery.",
+      insight: "Focus on the big picture!",
+      motivation: "Consistency is more important than perfection. Keep going!",
+      recommendation: "Try to balance your next meal with high-fiber veggies.",
       warning: null
     };
   }

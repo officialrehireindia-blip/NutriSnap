@@ -51,12 +51,15 @@ interface UserProfile {
   uid: string;
   name: string;
   email: string;
-  gender?: string;
+  gender?: 'male' | 'female';
   age?: number;
   weight?: number;
   height?: number;
-  goal?: string;
-  activityLevel?: string;
+  targetWeight?: number;
+  timelineWeeks?: number;
+  goal?: 'Maintain' | 'Weight Loss' | 'Muscle Gain' | 'Lean Aesthetic';
+  dietaryPreference?: 'Veg' | 'Non-Veg' | 'Vegan';
+  activityLevel?: 'Sedentary' | 'Light' | 'Moderate' | 'Active' | 'Very Active';
   targetCalories?: number;
   targetProtein?: number;
   targetCarbs?: number;
@@ -285,7 +288,8 @@ function Dashboard() {
   if (!profile) return null;
 
   const totalConsumed = meals.reduce((acc, meal) => acc + meal.calories, 0);
-  const caloriesLeft = (profile.targetCalories || 2000) - totalConsumed;
+  const targetCalories = profile.targetCalories || 2000;
+  const caloriesLeft = targetCalories - totalConsumed;
 
   const totalProtein = meals.reduce((acc, meal) => acc + meal.protein, 0);
   const totalCarbs = meals.reduce((acc, meal) => acc + meal.carbs, 0);
@@ -328,7 +332,7 @@ function Dashboard() {
               <circle 
                 cx="104" cy="104" r="92" 
                 stroke="url(#grad1)" strokeWidth="14" fill="transparent" 
-                strokeDasharray="578" strokeDashoffset={578 * (1 - Math.min(1, totalConsumed / (profile.targetCalories || 2000)))}
+                strokeDasharray="578" strokeDashoffset={578 * (1 - Math.min(1, totalConsumed / targetCalories))}
                 strokeLinecap="round" 
               />
             </svg>
@@ -593,16 +597,30 @@ function Stats() {
     };
   });
 
-  // Consistency Score
+  // Consistency Score (Dynamic Health Score)
   const loggedDaysCount = new Set(meals.map(m => m.timestamp?.toDate()?.toDateString())).size;
-  const daysMetCals = chartData.filter(d => d.calories > 0 && d.calories <= (profile.targetCalories || 2000) * 1.1).length;
-  const consistencyScore = Math.min(100, Math.round((loggedDaysCount / 7) * 40 + (daysMetCals / 7) * 60));
+  const daysMetCals = chartData.filter(d => d.calories > 0 && d.calories >= (profile.targetCalories || 2000) * 0.9 && d.calories <= (profile.targetCalories || 2000) * 1.1).length;
+  const averageProtein = chartData.reduce((acc, d) => acc + d.protein, 0) / (loggedDaysCount || 1);
+  const proteinScore = Math.min(100, (averageProtein / (profile.targetProtein || 150)) * 100);
+  
+  const healthScore = Math.min(100, Math.round(
+    (loggedDaysCount / 7) * 30 + 
+    (daysMetCals / 7) * 40 + 
+    (proteinScore / 100) * 30
+  ));
 
   // Weight goal prediction
   const lastWeight = weightHistory[weightHistory.length - 1]?.weight || profile.weight || 70;
   const firstWeight = weightHistory[0]?.weight || profile.weight || 70;
+  const targetWeight = profile.targetWeight || 65;
   const weightDiff = lastWeight - firstWeight;
-  const trend = weightDiff > 0 ? 'gaining' : weightDiff < 0 ? 'losing' : 'stable';
+  const weeklyRate = weightHistory.length > 1 ? (weightDiff / weightHistory.length) : (profile.goal === 'Weight Loss' ? -0.5 : 0.5);
+  
+  const remainingWeight = Math.abs(lastWeight - targetWeight);
+  const weeksToGoal = weeklyRate !== 0 ? Math.ceil(remainingWeight / Math.abs(weeklyRate)) : Infinity;
+  const progressPercent = Math.min(100, Math.round((Math.abs(firstWeight - lastWeight) / Math.abs(firstWeight - targetWeight)) * 100));
+
+  const trend = weeklyRate < 0 ? 'losing' : weeklyRate > 0 ? 'gaining' : 'stable';
 
   return (
     <div className="px-6 py-8 pb-32">
@@ -670,15 +688,15 @@ function Stats() {
             <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
                <div className="relative z-10">
                  <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-lg font-bold">Consistency Score</h3>
+                    <h3 className="text-lg font-bold">Health & Consistency</h3>
                     <Award className="text-emerald-400" size={24} />
                  </div>
                  <div className="flex items-end gap-3 mb-4">
-                    <span className="text-5xl font-black">{consistencyScore}</span>
+                    <span className="text-5xl font-black">{healthScore}</span>
                     <span className="text-emerald-400 font-bold mb-1">/ 100</span>
                  </div>
                  <p className="text-slate-400 text-sm leading-relaxed max-w-[200px]">
-                   {consistencyScore > 80 ? "Legendary status! You're hitting your goals consistently." : "Solid effort! Keep logging every meal to improve your score."}
+                    {healthScore > 80 ? "Legendary status! You're hitting your goals consistently." : "Solid effort! Keep logging every meal to improve your score."}
                  </p>
                </div>
                <div className="absolute top-0 right-0 -mr-8 -mt-8 w-40 h-40 bg-emerald-500/10 rounded-full blur-3xl" />
@@ -835,11 +853,13 @@ function Stats() {
                   <h3 className="font-black text-emerald-900 text-lg">Goal Prediction</h3>
                </div>
                <p className="text-emerald-800 text-sm leading-relaxed italic font-medium mb-6">
-                 "Based on your current trend, you are likely to reach your target weight in approximately 42 days."
+                 {weeksToGoal === Infinity 
+                   ? "Maintain your consistency to start seeing progress trends!" 
+                   : `Based on your current trend, you are likely to reach your target weight in approximately ${weeksToGoal} weeks.`}
                </p>
                <div className="flex items-center justify-between bg-white/50 p-4 rounded-2xl">
-                  <span className="text-xs font-bold text-emerald-700 uppercase tracking-widest">Progress</span>
-                  <span className="text-lg font-black text-emerald-900">73%</span>
+                  <span className="text-xs font-bold text-emerald-700 uppercase tracking-widest">Progress to Goal</span>
+                  <span className="text-lg font-black text-emerald-900">{progressPercent}%</span>
                </div>
             </div>
           </motion.div>
@@ -1154,10 +1174,15 @@ function Scan() {
                 >
                   <div className="bg-slate-50 p-6 rounded-[2.5rem] border border-slate-100">
                     <div className="flex justify-between items-start mb-4">
-                      <div>
-                        <h3 className="text-3xl font-black text-slate-900 tracking-tight">{result.foodName}</h3>
+                      <div className="flex-1 mr-4">
+                        <input 
+                          type="text"
+                          value={result.foodName}
+                          onChange={e => setResult({...result, foodName: e.target.value})}
+                          className="text-2xl font-black text-slate-900 tracking-tight bg-transparent border-none outline-none w-full"
+                        />
                         <div className="flex items-center gap-2 mt-1">
-                          <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">AI Estimation</span>
+                          <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">AI Confidence: {Math.round((result.confidence || 0.85) * 100)}%</span>
                           <div className={`w-2 h-2 rounded-full ${result.healthScore > 7 ? 'bg-emerald-500' : result.healthScore > 4 ? 'bg-orange-500' : 'bg-red-500'}`} />
                         </div>
                       </div>
@@ -1171,11 +1196,11 @@ function Scan() {
                       {result.description}
                     </p>
                     
-                    <div className="grid grid-cols-4 gap-3">
-                      <NutrientPill label="Kcal" value={result.calories} />
-                      <NutrientPill label="Prot" value={`${result.protein}g`} />
-                      <NutrientPill label="Carb" value={`${result.carbs}g`} />
-                      <NutrientPill label="Fat" value={`${result.fats}g`} />
+                    <div className="grid grid-cols-2 gap-4">
+                      <EditablePill label="Calories" value={result.calories} onChange={val => setResult({...result, calories: val})} unit="kcal" />
+                      <EditablePill label="Protein" value={result.protein} onChange={val => setResult({...result, protein: val})} unit="g" />
+                      <EditablePill label="Carbs" value={result.carbs} onChange={val => setResult({...result, carbs: val})} unit="g" />
+                      <EditablePill label="Fats" value={result.fats} onChange={val => setResult({...result, fats: val})} unit="g" />
                     </div>
                   </div>
 
@@ -1215,11 +1240,19 @@ function Scan() {
   );
 }
 
-function NutrientPill({ label, value }: { label: string, value: string | number }) {
+function EditablePill({ label, value, onChange, unit }: { label: string, value: number, onChange: (val: number) => void, unit: string }) {
   return (
-    <div className="bg-white p-3 rounded-2xl shadow-sm border border-slate-100 text-center">
-       <p className="text-[9px] uppercase font-black text-slate-400 mb-1 tracking-widest">{label}</p>
-       <p className="text-sm font-black text-slate-800">{value}</p>
+    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+       <div className="flex justify-between items-center mb-1">
+          <p className="text-[9px] uppercase font-black text-slate-400 tracking-widest">{label}</p>
+          <p className="text-[9px] font-bold text-slate-300 uppercase">{unit}</p>
+       </div>
+       <input 
+          type="number"
+          value={value}
+          onChange={e => onChange(Number(e.target.value))}
+          className="text-lg font-black text-slate-800 bg-transparent border-none outline-none w-full"
+       />
     </div>
   );
 }
@@ -1230,44 +1263,74 @@ function Onboarding() {
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState({
     name: user?.displayName || '',
-    gender: 'male',
+    gender: 'male' as 'male' | 'female',
     age: 25,
     weight: 70,
     height: 175,
-    goal: 'Weight Loss',
-    activityLevel: 'Moderate'
+    targetWeight: 65,
+    timelineWeeks: 12,
+    goal: 'Weight Loss' as 'Weight Loss' | 'Muscle Gain' | 'Maintain' | 'Lean Aesthetic',
+    dietaryPreference: 'Non-Veg' as 'Veg' | 'Non-Veg' | 'Vegan',
+    activityLevel: 'Moderate' as 'Sedentary' | 'Light' | 'Moderate' | 'Active' | 'Very Active'
   });
 
   const nextStep = () => {
-    if (step < 3) setStep(step + 1);
+    if (step < 5) setStep(step + 1);
     else handleComplete();
   };
 
-  const handleComplete = async () => {
-    // Basic metabolic math
-    const bmr = formData.gender === 'male' 
-      ? 88.362 + (13.397 * formData.weight) + (4.799 * formData.height) - (5.677 * formData.age)
-      : 447.593 + (9.247 * formData.weight) + (3.098 * formData.height) - (4.330 * formData.age);
+  const calculateTargets = () => {
+    const { weight, height, age, gender, activityLevel, goal } = formData;
     
-    let activityMultiplier = 1.2;
-    if (formData.activityLevel === 'Moderate') activityMultiplier = 1.55;
-    if (formData.activityLevel === 'High') activityMultiplier = 1.9;
+    // Mifflin-St Jeor Equation
+    let bmr = (10 * weight) + (6.25 * height) - (5 * age);
+    bmr = gender === 'male' ? bmr + 5 : bmr - 161;
 
-    let targetCalories = Math.round(bmr * activityMultiplier);
-    if (formData.goal === 'Weight Loss') targetCalories -= 500;
-    if (formData.goal === 'Muscle Gain') targetCalories += 300;
+    const activityMultipliers = {
+      Sedentary: 1.2,
+      Light: 1.375,
+      Moderate: 1.55,
+      Active: 1.725,
+      'Very Active': 1.9
+    };
 
-    const targetProtein = formData.weight * 2; 
+    const tdee = bmr * activityMultipliers[activityLevel];
+    
+    let targetCalories = tdee;
+    let proteinMultiplier = 1.5;
+
+    if (goal === 'Weight Loss') {
+      targetCalories -= 500;
+      proteinMultiplier = 2.0;
+    } else if (goal === 'Muscle Gain') {
+      targetCalories += 300;
+      proteinMultiplier = 2.0;
+    } else if (goal === 'Lean Aesthetic') {
+      targetCalories -= 200;
+      proteinMultiplier = 2.2;
+    } else {
+      proteinMultiplier = 1.6;
+    }
+
+    const targetProtein = weight * proteinMultiplier;
     const targetFats = (targetCalories * 0.25) / 9;
     const targetCarbs = (targetCalories - (targetProtein * 4) - (targetFats * 9)) / 4;
 
-    await updateProfile({
-      ...formData,
-      targetCalories,
+    return {
+      targetCalories: Math.round(targetCalories),
       targetProtein: Math.round(targetProtein),
       targetCarbs: Math.round(targetCarbs),
-      targetFats: Math.round(targetFats),
-      streak: 1
+      targetFats: Math.round(targetFats)
+    };
+  };
+
+  const handleComplete = async () => {
+    const targets = calculateTargets();
+    await updateProfile({
+      ...formData,
+      ...targets,
+      streak: 1,
+      createdAt: serverTimestamp()
     });
     navigate('/');
   };
@@ -1276,11 +1339,11 @@ function Onboarding() {
     <div className="flex flex-col min-h-screen bg-white p-8">
       <div className="flex justify-between items-center mb-12">
         <div className="flex gap-2">
-          {[1,2,3].map(i => (
+          {[1,2,3,4,5].map(i => (
             <div key={i} className={`h-1.5 rounded-full transition-all ${i === step ? 'w-8 bg-emerald-500' : 'w-4 bg-slate-100'}`} />
           ))}
         </div>
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Step {step} of 3</span>
+        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Step {step} of 5</span>
       </div>
 
       <AnimatePresence mode="wait">
@@ -1292,8 +1355,8 @@ function Onboarding() {
             exit={{ opacity: 0, x: -20 }}
             className="flex-1 flex flex-col"
           >
-            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Let's start with the basics.</h2>
-            <p className="text-slate-500 mb-12 leading-relaxed italic">This helps us calculate your metabolic rate.</p>
+            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">The Basics.</h2>
+            <p className="text-slate-500 mb-12 leading-relaxed italic">Tell us a bit about yourself.</p>
             
             <div className="space-y-6">
               <div>
@@ -1303,6 +1366,7 @@ function Onboarding() {
                   value={formData.name}
                   onChange={e => setFormData({ ...formData, name: e.target.value })}
                   className="w-full bg-slate-50 border-none rounded-2xl p-5 text-lg font-bold focus:ring-2 focus:ring-emerald-500 transition-shadow outline-none"
+                  placeholder="Enter name"
                 />
               </div>
 
@@ -1343,16 +1407,16 @@ function Onboarding() {
             className="flex-1 flex flex-col"
           >
             <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Body Metrics</h2>
-            <p className="text-slate-500 mb-12 leading-relaxed italic">Your current weight and height metrics.</p>
+            <p className="text-slate-500 mb-8 leading-relaxed italic">Accurate metrics lead to accurate results.</p>
             
-            <div className="space-y-8">
+            <div className="space-y-6">
               <div>
-                <div className="flex justify-between items-end mb-4">
+                <div className="flex justify-between items-end mb-2">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Weight (kg)</label>
                   <span className="text-2xl font-black text-emerald-500">{formData.weight}</span>
                 </div>
                 <input 
-                  type="range" min="30" max="150" 
+                  type="range" min="30" max="150" step="0.5"
                   value={formData.weight}
                   onChange={e => setFormData({ ...formData, weight: Number(e.target.value) })}
                   className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-emerald-500"
@@ -1360,7 +1424,7 @@ function Onboarding() {
               </div>
 
               <div>
-                <div className="flex justify-between items-end mb-4">
+                <div className="flex justify-between items-end mb-2">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Height (cm)</label>
                   <span className="text-2xl font-black text-emerald-500">{formData.height}</span>
                 </div>
@@ -1369,6 +1433,19 @@ function Onboarding() {
                   value={formData.height}
                   onChange={e => setFormData({ ...formData, height: Number(e.target.value) })}
                   className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between items-end mb-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Target Weight (kg)</label>
+                  <span className="text-2xl font-black text-blue-500">{formData.targetWeight}</span>
+                </div>
+                <input 
+                  type="range" min="30" max="150" step="0.5"
+                  value={formData.targetWeight}
+                  onChange={e => setFormData({ ...formData, targetWeight: Number(e.target.value) })}
+                  className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-500"
                 />
               </div>
             </div>
@@ -1383,11 +1460,73 @@ function Onboarding() {
             exit={{ opacity: 0, x: -20 }}
             className="flex-1 flex flex-col"
           >
-            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">What's your goal?</h2>
-            <p className="text-slate-500 mb-8 leading-relaxed italic">This helps us tailor your daily macro targets.</p>
+            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Lifestyle</h2>
+            <p className="text-slate-500 mb-8 leading-relaxed italic">Daily activity dictates your metabolic capacity.</p>
+            
+            <div className="space-y-6">
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 block">Activity Level</label>
+                <div className="grid grid-cols-1 gap-2">
+                  {(['Sedentary', 'Light', 'Moderate', 'Active', 'Very Active'] as const).map(level => (
+                    <button 
+                      key={level}
+                      onClick={() => setFormData({ ...formData, activityLevel: level })}
+                      className={`p-4 rounded-xl text-left border-2 transition-all ${formData.activityLevel === level ? 'border-emerald-500 bg-emerald-50' : 'border-slate-50 bg-slate-50'}`}
+                    >
+                      <span className={`font-bold ${formData.activityLevel === level ? 'text-emerald-900' : 'text-slate-600'}`}>{level}</span>
+                      <span className="ml-2 text-[10px] text-slate-400 font-medium">
+                        {level === 'Sedentary' && '(Office job, little exercise)'}
+                        {level === 'Light' && '(1-3 days exercise)'}
+                        {level === 'Moderate' && '(3-5 days exercise)'}
+                        {level === 'Active' && '(6-7 days exercise)'}
+                        {level === 'Very Active' && '(Physical job + heavy exercise)'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {step === 4 && (
+          <motion.div 
+            key="step4"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="flex-1 flex flex-col"
+          >
+            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Preferences</h2>
+            <p className="text-slate-500 mb-8 leading-relaxed italic">We tailor food suggestions based on your choice.</p>
             
             <div className="grid grid-cols-1 gap-4">
-              {['Weight Loss', 'Muscle Gain', 'Maintain Weight', 'Lean & Aesthetic'].map(goal => (
+              {(['Veg', 'Non-Veg', 'Vegan'] as const).map(pref => (
+                <button 
+                  key={pref}
+                  onClick={() => setFormData({ ...formData, dietaryPreference: pref })}
+                  className={`p-6 rounded-3xl border-2 text-left transition-all ${formData.dietaryPreference === pref ? 'border-emerald-500 bg-emerald-50' : 'border-slate-50 bg-slate-50'}`}
+                >
+                  <p className={`font-bold ${formData.dietaryPreference === pref ? 'text-emerald-900' : 'text-slate-700'}`}>{pref}</p>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
+        {step === 5 && (
+          <motion.div 
+            key="step5"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="flex-1 flex flex-col"
+          >
+            <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">The Goal.</h2>
+            <p className="text-slate-500 mb-8 leading-relaxed italic">What are we aiming for?</p>
+            
+            <div className="grid grid-cols-1 gap-4">
+              {(['Weight Loss', 'Muscle Gain', 'Maintain', 'Lean Aesthetic'] as const).map(goal => (
                 <button 
                   key={goal}
                   onClick={() => setFormData({ ...formData, goal })}
@@ -1397,6 +1536,16 @@ function Onboarding() {
                 </button>
               ))}
             </div>
+            
+            <div className="mt-8">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 block text-center">Goal Timeline: {formData.timelineWeeks} Weeks</label>
+              <input 
+                type="range" min="4" max="24" step="1"
+                value={formData.timelineWeeks}
+                onChange={e => setFormData({ ...formData, timelineWeeks: Number(e.target.value) })}
+                className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-slate-900"
+              />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1405,7 +1554,7 @@ function Onboarding() {
         onClick={nextStep}
         className="w-full py-5 bg-slate-900 text-white rounded-3xl font-bold mt-12 shadow-xl shadow-slate-200 flex items-center justify-center gap-2 transition-transform active:scale-95"
       >
-        {step === 3 ? 'Generate Plan' : 'Next Step'} <ChevronRight size={20} />
+        {step === 5 ? 'Start Journey' : 'Next Step'} <ChevronRight size={20} />
       </button>
     </div>
   );
@@ -1499,6 +1648,12 @@ function Coach() {
     </div>
   );
 
+  // Calculate progress for coach
+  const lastWeight = meals.length > 0 ? (profile.weight || 70) : (profile.weight || 70); // simplistic
+  const targetWeight = profile.targetWeight || 65;
+  const initialWeight = profile.weight || 70;
+  const progressPercent = Math.min(100, Math.round((Math.abs(initialWeight - lastWeight) / Math.abs(initialWeight - targetWeight)) * 100)) || 0;
+
   return (
     <div className="px-6 py-8 pb-32">
       <header className="mb-8">
@@ -1568,7 +1723,7 @@ function Coach() {
         </motion.div>
 
         <div className="grid grid-cols-2 gap-4">
-          <CoachStatCard label="Goal Progress" value="73%" icon={<Target size={20} />} />
+          <CoachStatCard label="Goal Progress" value={`${progressPercent}%`} icon={<Target size={20} />} />
           <CoachStatCard label="Meals Logged" value={`${meals.length}`} icon={<Flame size={20} />} />
         </div>
         
@@ -1657,6 +1812,138 @@ export function useAuth() {
   return context;
 }
 
+function ProfileSettings() {
+  const { profile, updateProfile, logout, user } = useAuth();
+  const [newWeight, setNewWeight] = useState(0);
+
+  if (!profile) return null;
+
+  const recalculateTargets = (newWeight: number, newGoal: string) => {
+    // Mifflin-St Jeor Equation
+    let bmr = (10 * newWeight) + (6.25 * (profile.height || 175)) - (5 * (profile.age || 25));
+    bmr = profile.gender === 'male' ? bmr + 5 : bmr - 161;
+
+    const activityMultipliers = {
+      Sedentary: 1.2,
+      Light: 1.375,
+      Moderate: 1.55,
+      Active: 1.725,
+      'Very Active': 1.9
+    };
+
+    const multiplier = activityMultipliers[profile.activityLevel || 'Moderate'] || 1.55;
+    const tdee = bmr * multiplier;
+    
+    let targetCalories = tdee;
+    let proteinMultiplier = 1.5;
+
+    if (newGoal === 'Weight Loss') {
+      targetCalories -= 500;
+      proteinMultiplier = 2.0;
+    } else if (newGoal === 'Muscle Gain') {
+      targetCalories += 300;
+      proteinMultiplier = 2.0;
+    } else if (newGoal === 'Lean Aesthetic') {
+      targetCalories -= 200;
+      proteinMultiplier = 2.2;
+    } else {
+      proteinMultiplier = 1.6;
+    }
+
+    const targetProtein = newWeight * proteinMultiplier;
+    const targetFats = (targetCalories * 0.25) / 9;
+    const targetCarbs = (targetCalories - (targetProtein * 4) - (targetFats * 9)) / 4;
+
+    return {
+      targetCalories: Math.round(targetCalories),
+      targetProtein: Math.round(targetProtein),
+      targetCarbs: Math.round(targetCarbs),
+      targetFats: Math.round(targetFats)
+    };
+  };
+
+  const handleUpdateWeight = async () => {
+    if (!newWeight) return;
+    const targets = recalculateTargets(newWeight, profile.goal || 'Maintain');
+    await updateProfile({ weight: newWeight, ...targets });
+    await addDoc(collection(db, `users/${user?.uid}/weightHistory`), {
+      weight: newWeight,
+      timestamp: serverTimestamp()
+    });
+    setNewWeight(0);
+  };
+
+  const handleUpdateGoal = async (goal: string) => {
+    const targets = recalculateTargets(profile.weight || 70, goal);
+    await updateProfile({ goal: goal as any, ...targets });
+  };
+
+  return (
+    <div className="p-8 pb-32">
+      <h2 className="text-3xl font-black mb-8 tracking-tight text-slate-900">Profile Settings</h2>
+      
+      <div className="space-y-6">
+        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
+          <p className="text-[10px] text-slate-400 mb-4 uppercase font-black tracking-widest">Dietary Preference</p>
+          <div className="flex gap-2">
+            {(['Veg', 'Non-Veg', 'Vegan'] as const).map(pref => (
+              <button
+                key={pref}
+                onClick={() => updateProfile({ dietaryPreference: pref })}
+                className={`flex-1 py-3 rounded-2xl font-bold text-sm transition-all ${profile.dietaryPreference === pref ? 'bg-slate-900 text-white shadow-lg' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
+              >
+                {pref}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
+          <p className="text-[10px] text-slate-400 mb-4 uppercase font-black tracking-widest">Fitness Goal</p>
+          <div className="grid grid-cols-2 gap-2">
+            {(['Weight Loss', 'Muscle Gain', 'Maintain', 'Lean Aesthetic'] as const).map(goal => (
+              <button
+                key={goal}
+                onClick={() => handleUpdateGoal(goal)}
+                className={`py-3 px-4 rounded-2xl font-bold text-xs transition-all ${profile.goal === goal ? 'bg-slate-900 text-white shadow-lg' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
+              >
+                {goal}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
+          <p className="text-[10px] text-slate-400 mb-4 uppercase font-black tracking-widest">Update Weight</p>
+          <div className="flex gap-3">
+            <input 
+              type="number"
+              placeholder={`${profile.weight} kg`}
+              onChange={(e) => setNewWeight(Number(e.target.value))}
+              className="flex-1 bg-slate-50 border-none rounded-2xl p-4 text-sm font-bold outline-none focus:ring-2 focus:ring-slate-900 transition-all"
+            />
+            <button 
+              onClick={handleUpdateWeight}
+              className="px-6 bg-slate-900 text-white rounded-2xl font-bold text-sm"
+            >Update</button>
+          </div>
+        </div>
+
+        <div className="bg-slate-50 p-6 rounded-[2.5rem] flex items-center justify-between">
+           <div>
+              <p className="text-xs font-bold text-slate-900">{profile.name}</p>
+              <p className="text-[10px] text-slate-400 font-medium">{profile.email}</p>
+           </div>
+           <button 
+             onClick={logout}
+             className="px-6 py-3 bg-red-50 text-red-500 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-red-100 transition-colors"
+           >Logout</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // --- Routes ---
 
 function AppRoutes() {
@@ -1677,30 +1964,7 @@ function AppRoutes() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/coach" element={<Coach />} />
-        <Route path="/profile" element={
-          <div className="p-8">
-            <h2 className="text-2xl font-bold mb-8 tracking-tight text-slate-900">Profile Settings</h2>
-            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm mb-8">
-               <p className="text-[10px] text-slate-400 mb-1 uppercase font-black tracking-widest">Logged in as</p>
-               <p className="font-bold text-lg text-slate-800">{profile.email}</p>
-               
-               <div className="mt-8 pt-8 border-t border-slate-50 space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm font-bold text-slate-500">Goal</span>
-                    <span className="text-sm font-bold text-emerald-600">{profile.goal}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm font-bold text-slate-500">Weight</span>
-                    <span className="text-sm font-bold text-emerald-600">{profile.weight} kg</span>
-                  </div>
-               </div>
-            </div>
-            <button 
-              onClick={() => auth.signOut()}
-              className="w-full py-5 bg-red-50 text-red-600 rounded-[2rem] font-bold border border-red-100 transition-colors hover:bg-red-100"
-            >Logout</button>
-          </div>
-        } />
+        <Route path="/profile" element={<ProfileSettings />} />
         <Route path="/scan" element={<Scan />} />
       </Routes>
     </Layout>
